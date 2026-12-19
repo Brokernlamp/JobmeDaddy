@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { experienceYears, rankOrder, scoreCard } from '../src/core/listing-rank.js';
+
+const profile = (skills) => ({
+  skills,
+  detectedSkills: [],
+  experience: [],
+  yearsOfExperience: null,
+});
+
+test('experienceYears reads the largest figure from card text', () => {
+  assert.equal(experienceYears('3-5 Yrs'), 5);
+  assert.equal(experienceYears('5+ years of experience'), 5);
+  assert.equal(experienceYears('Exp: 2 years'), 2);
+  assert.equal(experienceYears('Remote, full time'), null);
+});
+
+test('rankOrder puts the highest score first, unscored cards last, and keeps page order for ties', () => {
+  const ranked = rankOrder([
+    { key: 'a', score: null },
+    { key: 'b', score: 55 },
+    { key: 'c', score: 80 },
+    { key: 'd', score: 55 },
+  ]).map((item) => item.key);
+  assert.deepEqual(ranked, ['c', 'b', 'd', 'a']);
+});
+
+test('scoreCard returns null for an empty card instead of a misleading zero', () => {
+  assert.equal(scoreCard(profile(['Python']), { title: '', snippet: '', tags: [] }), null);
+});
+
+test('a card whose tags match the resume gets a score, and a card with unrelated tags does not', () => {
+  const card = (tags) => ({ title: 'Backend Engineer', company: 'Acme', snippet: 'Build APIs.', tags, experience: '' });
+  const me = profile(['Python', 'PostgreSQL']);
+  const good = scoreCard(me, card(['Python', 'PostgreSQL']));
+  const unrelated = scoreCard(me, card(['Welding', 'Forklift']));
+  assert.equal(typeof good.score, 'number');
+  assert.equal(unrelated.score, null);
+  assert.deepEqual(good.matched.map((skill) => skill.toLowerCase()).sort(), ['postgresql', 'python']);
+});

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>JobMeDaddy Options</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <h1>JobMeDaddy: Resume</h1>
+
+    <section class="card">
+      <h2>1. Upload your resume</h2>
+      <p class="muted">PDF or DOCX. Your resume stays in this browser.</p>
+      <input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+      <button id="parse" class="primary" disabled>Read resume</button>
+      <p id="upload-status" class="muted" role="status"></p>
+    </section>
+
+    <form id="editor" class="card" hidden>
+      <h2>2. Check and fix what was read</h2>
+      <p class="muted">The reader is a guess. Fix anything wrong, then press Save.</p>
+
+      <h3>Contact</h3>
+      <div class="grid" id="contact-fields"></div>
+
+      <h3>Summary</h3>
+      <textarea name="summary" rows="4"></textarea>
+
+      <h3>Skills</h3>
+      <p class="muted">Separate with commas.</p>
+      <textarea name="skills" rows="3"></textarea>
+
+      <h3>Years of experience</h3>
+      <input name="yearsOfExperience" type="number" min="0" step="0.5" />
+
+      <h3>Work experience</h3>
+      <div id="experience"></div>
+      <button type="button" id="add-experience">Add job</button>
+
+      <h3>Education</h3>
+      <div id="education"></div>
+      <button type="button" id="add-education">Add school</button>
+
+      <div class="actions">
+        <button type="submit" id="save" class="primary">Save</button>
+        <button type="button" id="delete-resume" class="danger">Delete resume data</button>
+      </div>
+      <p id="save-status" class="muted" role="status"></p>
+    </form>
+
+    <p id="error" class="error" role="alert" hidden></p>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
