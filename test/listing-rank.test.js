@@ -36,6 +36,6 @@ test('a card whose tags match the resume gets a score, and a card with unrelated
   const good = scoreCard(me, card(['Python', 'PostgreSQL']));
   const unrelated = scoreCard(me, card(['Welding', 'Forklift']));
   assert.equal(typeof good.score, 'number');
-  assert.equal(unrelated.score, null);
+  assert.equal(unrelated.score, 0);
   assert.deepEqual(good.matched.map((skill) => skill.toLowerCase()).sort(), ['postgresql', 'python']);
 });

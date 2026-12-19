@@ -2,6 +2,7 @@
 // Card text is shorter than a full posting, so these scores are a quick guide. The detail page score is the accurate one.
 import { parseJobText } from './job-text.js';
 import { scoreMatch } from './matching.js';
+import { extractSkills } from './skills.js';
 
 /** Years from card text such as "3-5 Yrs" or "5+ years". Uses the largest figure, or null. */
 export function experienceYears(text) {
@@ -16,13 +17,18 @@ export function experienceYears(text) {
 
 /** Converts a card read from a results page into the job shape that scoreMatch expects. */
 export function cardToJob(card) {
-  const parsed = parseJobText(card.snippet || '');
+  const snippetText = card.snippet || '';
+  const combinedText = `${card.title || ''}\n${snippetText}`.trim();
+  const parsed = parseJobText(snippetText);
+  const inlineSkills = extractSkills(combinedText);
+  const requirements = [...new Set([...(card.tags || []), ...parsed.requirements, ...inlineSkills])];
   return {
     title: card.title || '',
     company: card.company || '',
-    description: card.snippet || '',
-    // Naukri shows skill tags on each card. They are the cleanest skill list we get from a listing.
-    requirements: [...(card.tags || []), ...parsed.requirements],
+    description: combinedText,
+    // Naukri shows skill tags on each card; we also extract recognized skills from title/snippet.
+    keySkills: card.tags || [],
+    requirements,
     niceToHave: parsed.niceToHave,
     responsibilities: parsed.responsibilities,
     yearsRequired: experienceYears(card.experience || card.snippet) ?? parsed.yearsRequired,
@@ -30,16 +36,38 @@ export function cardToJob(card) {
   };
 }
 
+export function combineRelevancy(expScore, titleScore) {
+  if (titleScore !== null && expScore !== null) {
+    return Math.round(expScore * 0.625 + titleScore * 0.375);
+  }
+  if (titleScore !== null) return titleScore;
+  if (expScore !== null) return expScore;
+  return null;
+}
+
 /** Quick score for one card, or null when the card has no usable text (scoring it would only show 0). */
 export function scoreCard(profile, card) {
   if (!card.title && !card.snippet && !(card.tags || []).length) return null;
   const result = scoreMatch(profile, cardToJob(card));
-  // With no recognised skill on the card, the score would only reflect title and years. That would rank generic cards too high, so leave them unscored.
-  if (result.breakdown.skills.score === null) {
-    return { score: null, label: 'Not enough detail on card', matched: [], missing: [] };
+  const skillsScore = result.breakdown.skills.score;
+  const relevancyScore = combineRelevancy(result.breakdown.experience.score, result.breakdown.title.score);
+
+  if (skillsScore === null) {
+    return {
+      score: null,
+      skillsScore: null,
+      relevancyScore,
+      roleScore: relevancyScore,
+      label: 'Role match',
+      matched: [],
+      missing: [],
+    };
   }
   return {
     score: result.score,
+    skillsScore,
+    relevancyScore,
+    roleScore: result.score,
     label: result.label,
     matched: result.breakdown.skills.matched,
     missing: result.breakdown.skills.missing,

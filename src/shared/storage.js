@@ -11,13 +11,14 @@ export async function saveProfile(profile) {
   await chrome.storage.local.set({ [PROFILE_KEY]: profile });
 }
 
+import { DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
+
 const LISTING_FILTER_KEY = 'listingFilter';
-const NO_FILTER = { minScore: 0, hideApplied: false };
 
 /** The search-results filter the user last chose. Kept across pages so it applies again on the next results page. */
 export async function getListingFilter() {
-  const { [LISTING_FILTER_KEY]: filter = NO_FILTER } = await chrome.storage.local.get(LISTING_FILTER_KEY);
-  return { ...NO_FILTER, ...filter };
+  const { [LISTING_FILTER_KEY]: filter = DEFAULT_LISTING_FILTER } = await chrome.storage.local.get(LISTING_FILTER_KEY);
+  return { ...DEFAULT_LISTING_FILTER, ...filter };
 }
 
 export async function saveListingFilter(filter) {
@@ -36,6 +37,22 @@ export async function saveResumeFile(file) {
 
 export async function clearResume() {
   await chrome.storage.local.remove([PROFILE_KEY, RESUME_KEY]);
+}
+
+const GEMINI_KEY = 'geminiApiKey';
+
+export async function getGeminiApiKey() {
+  const { [GEMINI_KEY]: key = '' } = await chrome.storage.local.get(GEMINI_KEY);
+  return String(key || '').trim();
+}
+
+export async function saveGeminiApiKey(key) {
+  const clean = String(key || '').trim();
+  if (!clean) {
+    await chrome.storage.local.remove(GEMINI_KEY);
+    return;
+  }
+  await chrome.storage.local.set({ [GEMINI_KEY]: clean });
 }
 
 /** Reads a File into base64 without building one huge string per byte. */

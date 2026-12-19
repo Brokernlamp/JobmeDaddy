@@ -1,7 +1,7 @@
 // Search results pages (Naukri, Indeed): reads job cards, and sorts them by match with CSS order.
 // Nodes are never moved or removed, so React-managed lists keep working. Restoring puts back the saved inline styles.
 import { rankOrder, scoreCard } from '../core/listing-rank.js';
-import { hiddenListingKeys } from '../core/listing-filter.js';
+import { hiddenListingKeys, normalizeUrl } from '../core/listing-filter.js';
 
 const text = (node) => (node ? node.innerText || node.textContent || '' : '').trim();
 const firstLine = (node) => text(node).split('\n')[0].trim();
@@ -10,20 +10,23 @@ const SITES = [
   {
     name: 'naukri',
     matches: (location) => /(^|\.)naukri\.com$/.test(location.hostname),
-    cardNodes: (doc) => [...doc.querySelectorAll('.srp-jobtuple-wrapper')],
+    cardNodes: (doc) => {
+      const nodes = [...doc.querySelectorAll('.srp-jobtuple-wrapper, .cust-job-tuple, .jobTuple, article[data-job-id]')];
+      return [...new Set(nodes)];
+    },
     read(node, index) {
       const link = node.querySelector('a.title, a[href*="job-listings"]');
       const url = link?.href || '';
       return {
-        key: url || `naukri-${index}`,
+        key: url || node.getAttribute('data-job-id') || `naukri-${index}`,
         url,
-        title: text(node.querySelector('a.title, .title')),
-        company: firstLine(node.querySelector('.comp-name')),
-        experience: text(node.querySelector('.exp-wrap, .exp')),
-        salary: text(node.querySelector('.sal-wrap, .sal')),
-        location: text(node.querySelector('.loc-wrap, .loc')),
-        snippet: text(node.querySelector('.job-desc')),
-        tags: [...node.querySelectorAll('.tag-li')].map(text).filter(Boolean),
+        title: text(node.querySelector('a.title, .title, h2, h3')),
+        company: firstLine(node.querySelector('.comp-name, a[class*="comp-name" i]')),
+        experience: text(node.querySelector('.exp-wrap, .exp, [class*="exp" i]')),
+        salary: text(node.querySelector('.sal-wrap, .sal, [class*="sal" i]')),
+        location: text(node.querySelector('.loc-wrap, .loc, [class*="loc" i]')),
+        snippet: text(node.querySelector('.job-desc, [class*="job-desc" i]')) || text(node),
+        tags: [...node.querySelectorAll('.tag-li, [class*="tag-li" i], ul[class*="tags" i] li, .tags-gt li')].map(text).filter(Boolean),
       };
     },
   },
@@ -48,6 +51,55 @@ const SITES = [
         salary: firstLine(node.querySelector('[data-testid="attribute_snippet_testid"], .salary-snippet-container')),
         location: firstLine(node.querySelector('[data-testid="text-location"], .companyLocation')),
         snippet: text(node.querySelector('.job-snippet, [data-testid="jobsnippet_footer"]')),
+        tags: [],
+      };
+    },
+  },
+  {
+    name: 'linkedin-jobs',
+    matches: (location) => /(^|\.)linkedin\.com$/.test(location.hostname) && /^\/jobs/i.test(location.pathname),
+    cardNodes: (doc) => {
+      const nodes = [
+        ...doc.querySelectorAll('.jobs-search-results__list-item, .scaffold-layout__list-item[data-occludable-job-id], .job-card-container'),
+      ];
+      return [...new Set(nodes)];
+    },
+    read(node, index) {
+      const anchor = node.querySelector('a.job-card-container__link, a[href*="/jobs/view/"]');
+      return {
+        key: node.getAttribute('data-occludable-job-id') || anchor?.href || `li-job-${index}`,
+        url: anchor?.href || '',
+        title: firstLine(node.querySelector('.job-card-list__title, .artdeco-entity-lockup__title, a.job-card-container__link')),
+        company: firstLine(node.querySelector('.job-card-container__primary-description, .artdeco-entity-lockup__subtitle')),
+        experience: '',
+        salary: '',
+        location: firstLine(node.querySelector('.job-card-container__metadata-item, .artdeco-entity-lockup__caption')),
+        snippet: text(node),
+        tags: [],
+      };
+    },
+  },
+  {
+    name: 'generic-cards',
+    matches: (location) => !/(^|\.)linkedin\.com$/.test(location.hostname) || !/^\/search\/results\/content/i.test(location.pathname),
+    cardNodes: (doc) => {
+      const nodes = [
+        ...doc.querySelectorAll('[data-job-id], [class*="job-card" i], [class*="jobCard" i], [class*="job-listing" i], [class*="posting-card" i]'),
+      ].filter((el) => !el.closest('jobmedaddy-panel') && text(el).length >= 30);
+      const unique = [...new Set(nodes)];
+      return unique.length >= 2 ? unique : [];
+    },
+    read(node, index) {
+      const anchor = node.querySelector('a[href]');
+      return {
+        key: node.getAttribute('data-job-id') || anchor?.href || `card-${index}`,
+        url: anchor?.href || '',
+        title: firstLine(node.querySelector('h1, h2, h3, a[href]')) || firstLine(node),
+        company: '',
+        experience: '',
+        salary: '',
+        location: '',
+        snippet: text(node),
         tags: [],
       };
     },
@@ -116,18 +168,102 @@ export function restoreOrder() {
   hiddenCards.clear();
 }
 
+function badgeColors(score, applied) {
+  if (applied) return { bg: '#eef2ff', fg: '#3730a3', border: '#c7d2fe' };
+  if (score === null) return { bg: '#f3f4f6', fg: '#4b5563', border: '#d1d5db' };
+  if (score >= 80) return { bg: '#dcfce7', fg: '#166534', border: '#86efac' };
+  if (score >= 60) return { bg: '#dbeafe', fg: '#1e40af', border: '#93c5fd' };
+  if (score >= 40) return { bg: '#fef3c7', fg: '#92400e', border: '#fcd34d' };
+  return { bg: '#fee2e2', fg: '#991b1b', border: '#fca5a5' };
+}
+
+function makePill(doc, label, colors) {
+  const pill = doc.createElement('span');
+  pill.style.cssText = [
+    'display:inline-flex',
+    'align-items:center',
+    'padding:2px 8px',
+    'border-radius:999px',
+    `background:${colors.bg}`,
+    `color:${colors.fg}`,
+    `border:1px solid ${colors.border}`,
+    'font:600 11.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif',
+  ].join(';');
+  pill.textContent = label;
+  return pill;
+}
+
+function renderCardBadge(node, { skillsScore = null, relevancyScore = null, applied = false }) {
+  const doc = node.ownerDocument;
+  let bar = node.querySelector(':scope > [data-jmd-badge-bar="true"]');
+  if (!bar) {
+    bar = doc.createElement('div');
+    bar.dataset.jmdBadgeBar = 'true';
+    bar.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 6px 0;padding:0;';
+    node.prepend(bar);
+  }
+
+  const skillsPill = makePill(
+    doc,
+    skillsScore !== null ? `Skills: ${skillsScore}%` : 'Skills: —',
+    badgeColors(skillsScore, false),
+  );
+  const relPill = makePill(
+    doc,
+    relevancyScore !== null ? `Exp & Rel: ${relevancyScore}%` : 'Exp & Rel: —',
+    badgeColors(relevancyScore, false),
+  );
+  const children = [skillsPill, relPill];
+  if (applied) {
+    children.push(makePill(doc, 'Applied', badgeColors(null, true)));
+  }
+  bar.replaceChildren(...children);
+}
+
+/**
+ * Scores and injects 2 match pills (`Skills` and `Exp & Rel`) directly on top of every job card.
+ */
+export function badgePage(location, doc, profile, appliedUrls = []) {
+  const found = findResults(location, doc);
+  if (!found || !profile) return 0;
+  const applied = new Set(appliedUrls.map(normalizeUrl).filter(Boolean));
+  let count = 0;
+  for (let i = 0; i < found.nodes.length; i++) {
+    const node = found.nodes[i];
+    const card = found.site.read(node, i);
+    const result = scoreCard(profile, card);
+    const isApplied = applied.has(normalizeUrl(card.url));
+    renderCardBadge(node, {
+      skillsScore: result?.skillsScore ?? null,
+      relevancyScore: result?.relevancyScore ?? null,
+      applied: isApplied,
+    });
+    count++;
+  }
+  return count;
+}
+
 /**
  * Scores every card on a results page, optionally sorts the page by score, and optionally hides cards that fail the filter.
- * @param {{sort?: boolean, filter?: {minScore?: number, hideApplied?: boolean, appliedUrls?: string[]}}} options
+ * @param {{sort?: boolean, filter?: object}} options
  * @returns {{site: string, listings: object[], sorted: boolean, hidden: number} | null} null when this page has no results.
  */
 export function rankPage(location, doc, profile, { sort = false, filter = {} }) {
   const found = findResults(location, doc);
   if (!found) return null;
 
+  const appliedSet = new Set((filter?.appliedUrls || []).map(normalizeUrl).filter(Boolean));
   const cards = found.nodes.map((node, index) => {
     const card = found.site.read(node, index);
-    return { node, card, score: profile ? scoreCard(profile, card) : null };
+    const score = profile ? scoreCard(profile, card) : null;
+    if (profile) {
+      renderCardBadge(node, {
+        skillsScore: score?.skillsScore ?? null,
+        relevancyScore: score?.relevancyScore ?? null,
+        applied: appliedSet.has(normalizeUrl(card.url)),
+      });
+    }
+    return { node, card, score };
   });
 
   const listings = cards.map(({ card, score }, index) => ({
@@ -137,6 +273,8 @@ export function rankPage(location, doc, profile, { sort = false, filter = {} }) 
     company: card.company,
     location: card.location,
     salary: card.salary,
+    snippet: card.snippet,
+    tags: card.tags,
     url: card.url,
     score: score?.score ?? null,
     label: score?.label ?? '',

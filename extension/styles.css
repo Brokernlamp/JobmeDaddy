@@ -1,102 +1,170 @@
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #1f2328;
+  --color-primary: #0D9488;
+  --color-primary-hover: #0F766E;
+  --color-accent: #EA580C;
+  --color-on-accent: #000000;
+  --color-bg: #F0FDFA;
+  --color-fg: #134E4A;
+  --color-card: #FFFFFF;
+  --color-muted: #E8F1F4;
+  --color-muted-fg: #475569;
+  --color-border: #99F6E4;
+  --color-border-subtle: #CBD5E1;
+  --color-destructive: #DC2626;
+  --color-ring: #0D9488;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--color-fg);
+  background: var(--color-bg);
   font-size: 14px;
+  line-height: 1.5;
 }
 
-body.popup {
-  width: 340px;
-  margin: 0;
-  padding: 12px;
-  box-sizing: border-box;
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
 }
 
 body.options {
-  max-width: 760px;
-  margin: 24px auto;
-  padding: 0 16px;
+  max-width: 780px;
+  margin: 32px auto;
+  padding: 0 20px 40px;
 }
 
-h1 { font-size: 18px; margin: 0 0 8px; }
-h2 { font-size: 16px; margin: 0 0 8px; }
-h3 { font-size: 14px; margin: 16px 0 6px; }
+body.link-page {
+  max-width: 540px;
+  margin: 48px auto;
+  padding: 0 20px;
+}
 
-header {
+.page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-section, .card {
-  margin-bottom: 12px;
-}
+h1 { font-size: 20px; font-weight: 700; margin: 0; color: var(--color-fg); }
+h2 { font-size: 16px; font-weight: 700; margin: 0 0 6px; color: var(--color-fg); }
+h3 { font-size: 13px; font-weight: 700; margin: 18px 0 8px; color: var(--color-muted-fg); text-transform: uppercase; letter-spacing: 0.04em; }
 
 .card {
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  padding: 16px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 14px;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
 }
 
-.muted { color: #656d76; margin: 4px 0 8px; }
+.muted { color: var(--color-muted-fg); margin: 4px 0 12px; font-size: 13px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
 
 .error {
-  color: #cf222e;
-  background: #ffebe9;
-  border-radius: 6px;
-  padding: 8px;
+  color: var(--color-destructive);
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 500;
 }
-
-.block { margin: 8px 0; }
-.block h3 { margin: 0 0 4px; }
-.block ul { margin: 0; padding-left: 18px; }
-
-.score-header {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.score-number { font-size: 32px; font-weight: 700; }
-.score-label { font-size: 14px; color: #0969da; }
 
 button {
   font: inherit;
-  border: 1px solid #d0d7de;
-  background: #f6f8fa;
-  border-radius: 6px;
-  padding: 6px 12px;
+  font-weight: 600;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-card);
+  color: var(--color-fg);
+  border-radius: 9px;
+  padding: 8px 14px;
   cursor: pointer;
-  margin: 4px 4px 4px 0;
+  margin: 4px 6px 4px 0;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
-button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: #1f883d; color: #fff; border-color: #1f883d; width: 100%; }
-button.danger { color: #cf222e; }
-button.link { border: none; background: none; color: #0969da; padding: 0; }
+button:hover:not(:disabled) { background: var(--color-bg); border-color: var(--color-primary); }
+button:disabled { opacity: 0.48; cursor: not-allowed; }
+button.primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent);
+  min-height: 42px;
+  width: 100%;
+  font-weight: 700;
+}
+button.primary:hover:not(:disabled) { opacity: 0.92; background: var(--color-accent); }
+button.danger {
+  color: var(--color-destructive);
+  background: #FEF2F2;
+  border-color: #FECACA;
+}
+button.danger:hover:not(:disabled) { background: #FEE2E2; border-color: var(--color-destructive); }
+button.link { border: none; background: none; color: var(--color-primary); padding: 0; }
 
-input, textarea {
+input, textarea, select {
   font: inherit;
   width: 100%;
-  box-sizing: border-box;
-  padding: 6px;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
-  margin-bottom: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 9px;
+  background: var(--color-card);
+  color: var(--color-fg);
+  margin-bottom: 10px;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 14px;
 }
 
 .row {
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
-  padding: 10px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  border-radius: 10px;
+  padding: 12px;
   margin-bottom: 10px;
 }
 
-.actions { margin-top: 16px; }
+.actions { display: grid; gap: 8px; margin-top: 18px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-label { display: block; font-size: 12px; color: #656d76; }
-label input, label textarea { color: #1f2328; }
+label { display: block; font-size: 12px; font-weight: 600; color: var(--color-muted-fg); }
+label input, label textarea { margin-top: 4px; font-weight: 400; color: var(--color-fg); }

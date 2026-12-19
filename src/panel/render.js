@@ -105,12 +105,20 @@ export function scoreNodes(result) {
   if (seniority.resumeLevel && seniority.jobLevel) {
     experienceParts.push(`${seniority.resumeLevel} vs ${seniority.jobLevel} role`);
   }
-  const experienceLine = experienceParts.length ? experienceParts.join('; ') : 'Could not be compared';
+  const expScore = experience.score;
+  const titleScore = breakdown.title?.score ?? null;
+  let relevancyScore = null;
+  if (expScore !== null && titleScore !== null) relevancyScore = Math.round(expScore * 0.625 + titleScore * 0.375);
+  else if (expScore !== null) relevancyScore = expScore;
+  else if (titleScore !== null) relevancyScore = titleScore;
+
+  if (titleScore !== null) experienceParts.push(`title ${titleScore}%`);
+  const experienceLine = experienceParts.length ? experienceParts.join(' · ') : 'Could not be compared';
 
   const nodes = [
     header,
     meterNode('Skills', skills.score, skillDetail),
-    meterNode('Experience', experience.score, experienceLine),
+    meterNode('Experience & Relevancy', relevancyScore, experienceLine),
     chipBlock('Matched skills', skills.matched, 'chip-match'),
     chipBlock('Missing requirements', skills.missing, 'chip-missing'),
     chipBlock('Transferable skills', skills.transferable, 'chip-transfer'),
@@ -334,24 +342,70 @@ export function resultsNodes(stats, apps, handlers) {
  * Review list for learned answers. Unconfirmed answers come first, since they are never auto-filled until reviewed.
  * @param {object[]} list
  * @param {{confirm: (id: string) => void, edit: (id: string, value: string) => void, remove: (id: string) => void}} handlers
+ * @param {{filter?: 'all' | 'pending' | 'confirmed', onFilter?: (next: string) => void}} [opts]
  */
-export function learnedNodes(list, handlers) {
+export function learnedNodes(list, handlers, { filter = 'all', onFilter } = {}) {
   if (!list.length) {
-    return [el('p', 'No learned fields yet. Type a value into a blank field and it will be saved here for review.', 'muted')];
+    const empty = el('div', '', 'empty-state');
+    empty.append(
+      el('strong', 'No saved form answers yet'),
+      el('p', 'Type into any blank application field and JobMeDaddy will capture it here for one-click reuse. Sensitive fields are never stored.', 'muted'),
+    );
+    return [empty];
   }
   const pending = list.filter((entry) => !entry.confirmed).length;
-  const sorted = [...list].sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.updatedAt - a.updatedAt);
-  return [
-    el('p', `${list.length} saved, ${pending} waiting for review. Only confirmed answers are filled automatically.`, 'muted'),
-    ...sorted.map((entry) => learnedRow(entry, handlers)),
-  ];
+  const confirmed = list.length - pending;
+
+  const summary = el('div', '', 'memory-summary');
+  const statusText = el('p', `${pending} pending review · ${confirmed} confirmed`, 'muted');
+  statusText.setAttribute('role', 'status');
+  statusText.setAttribute('aria-atomic', 'true');
+  summary.append(statusText);
+
+  if (onFilter) {
+    const pills = el('div', '', 'memory-filters');
+    for (const [key, label] of [['all', `All (${list.length})`], ['pending', `Pending (${pending})`], ['confirmed', `Confirmed (${confirmed})`]]) {
+      const btn = button(label, () => onFilter(key), filter === key ? 'small confirm' : 'small');
+      btn.setAttribute('aria-pressed', String(filter === key));
+      pills.append(btn);
+    }
+    summary.append(pills);
+  }
+
+  const filtered = list.filter((entry) => {
+    if (filter === 'pending') return !entry.confirmed;
+    if (filter === 'confirmed') return entry.confirmed;
+    return true;
+  });
+
+  if (!filtered.length) {
+    const empty = el('div', '', 'empty-state');
+    empty.append(el('p', `No ${filter} fields right now.`, 'muted'));
+    return [summary, empty];
+  }
+
+  const sorted = [...filtered].sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.updatedAt - a.updatedAt);
+  return [summary, ...sorted.map((entry) => learnedRow(entry, handlers))];
 }
 
 export function learnedRow(entry, handlers) {
-  const row = el('div', '', 'learned-row');
+  const row = el('div', '', 'learned-row memory-card');
+  const head = el('div', '', 'memory-head');
   const label = el('div', entry.label || 'Unlabeled field', 'learned-label');
+  const statusPill = el(
+    'span',
+    entry.confirmed ? 'Confirmed' : 'Needs review',
+    entry.confirmed ? 'chip chip-match' : 'chip chip-transfer',
+  );
+  head.append(label, statusPill);
+
   const value = el('div', entry.value, 'learned-value');
-  const meta = el('p', `${entry.confirmed ? 'Confirmed' : 'Needs review'} · used ${entry.usageCount} · seen ${entry.seenCount}x`, 'muted');
+  const metaParts = [
+    entry.site ? `from ${entry.site}` : null,
+    `used ${entry.usageCount || 0}x`,
+    `seen ${entry.seenCount || 1}x`,
+  ].filter(Boolean);
+  const meta = el('p', metaParts.join(' · '), 'learned-meta');
 
   const textarea = el('textarea');
   textarea.value = entry.value;
@@ -370,12 +424,15 @@ export function learnedRow(entry, handlers) {
 
   editor.append(
     textarea,
-    button('Save', () => handlers.edit(entry.id, textarea.value)),
-    button('Cancel', () => showEditor(false)),
+    button('Save', () => handlers.edit(entry.id, textarea.value), 'small confirm'),
+    button('Cancel', () => showEditor(false), 'small'),
   );
-  if (!entry.confirmed) actions.append(button('Confirm', () => handlers.confirm(entry.id)));
-  actions.append(button('Edit', () => showEditor(true)), button('Delete', () => handlers.remove(entry.id)));
+  if (!entry.confirmed) actions.append(button('Confirm', () => handlers.confirm(entry.id), 'small confirm'));
+  actions.append(
+    button('Edit', () => showEditor(true), 'small'),
+    button('Delete', () => handlers.remove(entry.id), 'link danger'),
+  );
 
-  row.append(label, value, editor, meta, actions);
+  row.append(head, value, editor, meta, actions);
   return row;
 }

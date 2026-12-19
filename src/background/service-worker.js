@@ -1,7 +1,56 @@
 import { getProfile, getResumeFile } from '../shared/storage.js';
 import { getApplications } from '../shared/applications-store.js';
 import { getLearnedFields, markLearnedUsed } from '../shared/learned-store.js';
-import { isFilterActive } from '../core/listing-filter.js';
+import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
+import { getPublicSyncInfo, linkWithCode, signOutExtension, syncNow } from './sync-client.js';
+import { generateColdEmail, generateLinkedInQueries } from './gemini-client.js';
+import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
+import { buildGmailComposeUrl } from '../core/outreach.js';
+
+function waitForTabComplete(tabId, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve();
+    }, timeoutMs);
+    function onUpdated(updatedId, info) {
+      if (updatedId === tabId && info.status === 'complete') {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve();
+      }
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+}
+
+async function attachResumeInGmailTab(tabId, resumeFile) {
+  if (!resumeFile?.base64 || !resumeFile?.name) return;
+  await waitForTabComplete(tabId);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (file) => {
+          const input = document.querySelector('input[type="file"][name="Filedata"], div[role="dialog"] input[type="file"], input[type="file"]');
+          if (!input) return false;
+          const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+          const dt = new DataTransfer();
+          dt.items.add(new File([bytes], file.name, { type: file.type || 'application/pdf' }));
+          input.files = dt.files;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        },
+        args: [resumeFile],
+      });
+      if (results?.[0]?.result) return;
+    } catch {
+      // Gmail compose may still be initializing.
+    }
+    await new Promise((r) => setTimeout(r, 600));
+  }
+}
 
 // Runs a function inside every frame of a tab, after injecting the content bundle.
 async function runInTab(tabId, func, args = []) {
@@ -51,21 +100,114 @@ async function handle(message, sender) {
     return { ok: true };
   }
 
+  if (message.type === 'OPEN_LINK_PAGE') {
+    await chrome.tabs.create({ url: 'http://localhost:3000/dashboard' });
+    return { ok: true };
+  }
+
+  if (message.type === 'GET_SYNC_STATE') {
+    return { sync: await getPublicSyncInfo() };
+  }
+
+  if (message.type === 'LINK_EXTENSION') {
+    const sync = await linkWithCode({ webBaseUrl: message.webBaseUrl, code: message.code });
+    return { sync };
+  }
+
+  if (message.type === 'SYNC_NOW') {
+    return { sync: await syncNow() };
+  }
+
+  if (message.type === 'SIGN_OUT') {
+    return { sync: await signOutExtension({ everywhere: Boolean(message.everywhere) }) };
+  }
+
+  if (message.type === 'OPEN_TAB') {
+    await chrome.tabs.create({ url: message.url });
+    return { ok: true };
+  }
+
+  if (message.type === 'OPEN_GMAIL_COMPOSE') {
+    const url = buildGmailComposeUrl({
+      to: message.to || '',
+      subject: message.subject || '',
+      body: message.body || '',
+    });
+    const [tab, resumeFile] = await Promise.all([
+      chrome.tabs.create({ url, active: true }),
+      getResumeFile(),
+    ]);
+    if (tab?.id && resumeFile) {
+      attachResumeInGmailTab(tab.id, resumeFile).catch(() => {});
+    }
+    return { ok: true, attachedResume: Boolean(resumeFile) };
+  }
+
+  if (message.type === 'GENERATE_LINKEDIN_QUERIES') {
+    const profile = await getProfile();
+    if (!profile) throw new Error('Upload your resume in Options first.');
+    return generateLinkedInQueries(profile);
+  }
+
+  if (message.type === 'GENERATE_COLD_EMAIL') {
+    const profile = await getProfile();
+    return generateColdEmail({
+      profile,
+      postText: message.postText,
+      roleTitle: message.roleTitle,
+      company: message.company,
+      matchedSkills: message.matchedSkills,
+    });
+  }
+
+  if (message.type === 'RECORD_OUTREACH') {
+    const entry = await recordOutreach(message.entry || {});
+    const syncInfo = await getPublicSyncInfo();
+    if (syncInfo.linked) {
+      syncNow().catch(() => {});
+    }
+    return { entry };
+  }
+
+  if (message.type === 'GET_OUTREACH_DATA') {
+    const [logs, marketFilters] = await Promise.all([getOutreachLogs(), getMarketFilters()]);
+    return { logs, marketFilters };
+  }
+
   if (message.type === 'SCAN') {
     return { job: await scanTab(tabId) };
   }
 
+  if (message.type === 'GET_BADGE_DATA') {
+    const [profile, applications] = await Promise.all([getProfile(), getApplications()]);
+    return { profile, appliedUrls: applications.map((app) => app.url) };
+  }
+
   if (message.type === 'RANK_LISTINGS') {
     const sort = !!message.sort;
-    const filter = { minScore: Number(message.filter?.minScore) || 0, hideApplied: !!message.filter?.hideApplied };
+    const raw = message.filter || {};
+    const filter = {
+      ...DEFAULT_LISTING_FILTER,
+      ...raw,
+      minScore: Number(raw.minScore) || 0,
+      hideApplied: !!raw.hideApplied,
+      salaryOnly: !!raw.salaryOnly,
+      maxMissingSkills:
+        raw.maxMissingSkills === '' || raw.maxMissingSkills === null || raw.maxMissingSkills === undefined
+          ? null
+          : Number(raw.maxMissingSkills),
+    };
+    const profile = await getProfile();
     if (!sort && !isFilterActive(filter)) {
       await runInTab(tabId, () => globalThis.__jobMeDaddy.rankListings(null, false, {}));
+      if (profile) {
+        const appliedUrls = (await getApplications()).map((app) => app.url);
+        await runInTab(tabId, (p, urls) => globalThis.__jobMeDaddy.badgeListings(p, urls), [profile, appliedUrls]);
+      }
       return { listing: null };
     }
-    const profile = await getProfile();
     if (!profile) throw new Error('Upload your resume in Options first.');
-    // Applied jobs come from the tracker. Only read it when the filter needs it.
-    const appliedUrls = filter.hideApplied ? (await getApplications()).map((app) => app.url) : [];
+    const appliedUrls = (await getApplications()).map((app) => app.url);
     const results = await runInTab(
       tabId,
       (p, s, f) => globalThis.__jobMeDaddy.rankListings(p, s, f),
@@ -99,6 +241,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   handle(message, sender).then(sendResponse, (error) => sendResponse({ error: error.message }));
   return true;
+});
+
+// Auto-sync in the background whenever local user data changes (debounced).
+let autoSyncTimer = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (!changes.applications && !changes.learnedFields && !changes.outreachLogs && !changes.profile) return;
+  if (autoSyncTimer) clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(async () => {
+    autoSyncTimer = null;
+    const info = await getPublicSyncInfo().catch(() => null);
+    if (info?.linked && !info.syncing) {
+      syncNow().catch(() => {});
+    }
+  }, 2000);
 });
 
 // The toolbar icon shows or hides the panel on any page. Job hosts also get it automatically via the manifest.

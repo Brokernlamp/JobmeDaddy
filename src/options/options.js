@@ -2,6 +2,7 @@ import { parseResumeText, emptyProfile } from '../core/resume-parser.js';
 import { extractResumeText } from '../core/extract-text.js';
 import {
   getProfile, saveProfile, getResumeFile, saveResumeFile, clearResume, fileToBase64,
+  getGeminiApiKey, saveGeminiApiKey,
 } from '../shared/storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -193,7 +194,8 @@ async function onSave(event) {
       });
       pendingFile = null;
     }
-    $('save-status').textContent = 'Saved. Autofill and the match score will use these details.';
+    $('save-status').textContent = 'Saved. Autofill, match score, and LinkedIn market filters updated.';
+    chrome.runtime.sendMessage({ type: 'GENERATE_LINKEDIN_QUERIES' }).catch(() => {});
     await refreshResumeName();
   } catch (error) {
     $('save-status').textContent = '';
@@ -231,6 +233,17 @@ async function init() {
   $('delete-resume').addEventListener('click', onDelete);
   $('add-experience').addEventListener('click', () => $('experience').append(experienceRow()));
   $('add-education').addEventListener('click', () => $('education').append(educationRow()));
+  $('save-gemini').addEventListener('click', async () => {
+    const key = $('gemini-key').value.trim();
+    await saveGeminiApiKey(key);
+    $('gemini-status').textContent = key ? 'Gemini API key saved locally.' : 'Gemini API key cleared.';
+  });
+
+  const existingKey = await getGeminiApiKey();
+  if (existingKey) {
+    $('gemini-key').value = existingKey;
+    $('gemini-status').textContent = 'Gemini API key configured.';
+  }
 
   const profile = await getProfile();
   if (profile) renderEditor(profile);

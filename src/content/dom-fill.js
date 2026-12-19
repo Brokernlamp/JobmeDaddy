@@ -14,8 +14,16 @@ function setNativeValue(el, value) {
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
 }
 
+function dispatchInput(el, data = '') {
+  try {
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data }));
+  } catch {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+
 function dispatchChange(el) {
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  dispatchInput(el);
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
@@ -93,11 +101,31 @@ function chatText(el) {
   return el.isContentEditable ? el.textContent : el.value;
 }
 
-/** Types into a chat box and fires only "input", not "change", so the chat does not treat it as a sent message. */
+/**
+ * Types into a chat box so React-controlled inputs and contenteditable editors register the text in state.
+ * Never clicks Send/Submit or presses Enter; the user always sends/submits.
+ */
 function setChatText(el, value) {
-  if (el.isContentEditable) el.textContent = value;
-  else setNativeValue(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  if (el.isContentEditable) {
+    el.focus();
+    const sel = el.ownerDocument.getSelection();
+    if (sel) {
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    const inserted = typeof el.ownerDocument.execCommand === 'function'
+      ? el.ownerDocument.execCommand('insertText', false, value)
+      : false;
+    if (!inserted) el.textContent = value;
+    dispatchInput(el, value);
+    return;
+  }
+  el.focus();
+  setNativeValue(el, value);
+  dispatchInput(el, value);
+  el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 /**
