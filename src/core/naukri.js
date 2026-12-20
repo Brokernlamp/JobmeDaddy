@@ -42,3 +42,11 @@ export function isNaukriDrawerCandidate({
   const hook = `${className} ${id}`;
   return /(chat|chatbot|drawer|apply|questionnaire|csm|eapp)/i.test(hook);
 }
+
+/**
+ * Collapse our panel only when Naukri's drawer opens during an apply flow the user started.
+ * A drawer that was already open, or no apply flow, never closes a panel the user opened.
+ */
+export function shouldCollapseForDrawer({ drawerVisible = false, drawerWasVisible = false, applyFlowActive = false }) {
+  return drawerVisible && !drawerWasVisible && applyFlowActive;
+}

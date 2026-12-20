@@ -7,6 +7,7 @@ import {
   isNaukriDrawerCandidate,
   isNaukriExternalApplyText,
   isNaukriHost,
+  shouldCollapseForDrawer,
 } from '../src/core/naukri.js';
 
 test('isNaukriHost matches naukri.com and subdomains only', () => {
@@ -34,6 +35,14 @@ test('isNaukriAppliedSuccess detects applied confirmation without false positive
   assert.equal(isNaukriAppliedSuccess('You have successfully applied to Backend Engineer'), true);
   assert.equal(isNaukriAppliedSuccess('Applied'), true);
   assert.equal(isNaukriAppliedSuccess('Apply'), false);
+});
+
+test('shouldCollapseForDrawer collapses only when a drawer newly opens during an apply flow', () => {
+  assert.equal(shouldCollapseForDrawer({ drawerVisible: true, drawerWasVisible: false, applyFlowActive: true }), true);
+  // Already-open drawer (for example Naukri's chat widget on page load) must not close a user-opened panel.
+  assert.equal(shouldCollapseForDrawer({ drawerVisible: true, drawerWasVisible: true, applyFlowActive: true }), false);
+  assert.equal(shouldCollapseForDrawer({ drawerVisible: true, drawerWasVisible: false, applyFlowActive: false }), false);
+  assert.equal(shouldCollapseForDrawer({ drawerVisible: false, drawerWasVisible: true, applyFlowActive: true }), false);
 });
 
 test('isNaukriDrawerCandidate requires right-docked interactive drawer', () => {

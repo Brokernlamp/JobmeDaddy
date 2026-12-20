@@ -5,6 +5,7 @@ import {
   isNaukriDrawerCandidate,
   isNaukriExternalApplyText,
   isNaukriHost,
+  shouldCollapseForDrawer,
 } from '../core/naukri.js';
 
 const DRAWER_SELECTOR = '[class*="chat" i], [id*="chat" i], [class*="drawer" i], [class*="apply" i]';
@@ -50,7 +51,7 @@ function findApplyOutcome(doc) {
 
 /**
  * Watches Naukri job pages to:
- * 1. Collapse our right-side panel when Naukri's own apply/chat drawer opens on the right.
+ * 1. Collapse our right-side panel when Naukri's apply drawer opens during an apply flow.
  * 2. Automatically save the job + match score when a Naukri application succeeds.
  */
 export function startNaukriWatch(panel) {
@@ -59,14 +60,24 @@ export function startNaukriWatch(panel) {
   let lastApplyClickAt = 0;
   let autoSavedHref = '';
   let timer = null;
+  let drawerWasVisible = false;
 
   function inspect() {
     const drawer = findVisibleNaukriDrawer(document, window);
-    if (drawer && panel.isOpen()) {
+    const applyFlowStarted = Date.now() - lastApplyClickAt < APPLY_CLICK_WINDOW_MS;
+    if (
+      shouldCollapseForDrawer({
+        drawerVisible: drawer !== null,
+        drawerWasVisible,
+        applyFlowActive: applyFlowStarted,
+      }) &&
+      panel.isOpen()
+    ) {
       panel.close();
     }
+    drawerWasVisible = drawer !== null;
 
-    const activeApplyFlow = drawer !== null || Date.now() - lastApplyClickAt < APPLY_CLICK_WINDOW_MS;
+    const activeApplyFlow = drawer !== null || applyFlowStarted;
     if (!activeApplyFlow || autoSavedHref === location.href) return;
 
     const outcome = findApplyOutcome(document);
