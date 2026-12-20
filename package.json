@@ -1,6 +1,6 @@
 {
   "name": "jobmedaddy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Chrome extension: resume parsing, job match scoring, and autofill for job applications. You always press Submit.",
   "type": "module",
