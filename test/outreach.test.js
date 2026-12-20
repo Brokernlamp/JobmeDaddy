@@ -25,16 +25,15 @@ test('isHiringPostText detects hiring intent', () => {
   assert.equal(isHiringPostText('Had a great coffee today'), false);
 });
 
-test('buildOutreachDraft and URL builders produce valid Gmail and WhatsApp links', () => {
+test('buildOutreachDraft is generic: no role or page text, name and resume mention only', () => {
   const draft = buildOutreachDraft({
     profile: { contact: { fullName: 'Ada Lovelace' }, yearsOfExperience: 4 },
-    roleTitle: 'WordPress Developer',
-    company: 'WP Badgers',
-    matchedSkills: ['WordPress', 'PHP', 'React'],
   });
-  assert.match(draft.subject, /WordPress Developer/);
+  assert.equal(draft.subject, 'Introduction - Ada Lovelace');
   assert.match(draft.body, /Ada Lovelace/);
-  assert.match(draft.body, /WordPress, PHP, React/);
+  assert.match(draft.body, /attached my resume/);
+  assert.doesNotMatch(draft.body, /Search|LinkedIn|WordPress/);
+  assert.equal(buildOutreachDraft({}).subject, 'Introduction and resume');
 
   const gmail = buildGmailComposeUrl({ to: 'wpbadgers@gmail.com', ...draft });
   assert.ok(gmail.startsWith('https://mail.google.com/mail/?'));

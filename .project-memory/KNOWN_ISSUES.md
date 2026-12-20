@@ -27,3 +27,11 @@ Workday is not supported (T-028).
 Privacy: typed answers on Naukri and Indeed can be saved as unconfirmed learned fields.
 
 Naukri hide-applied and scroll-loaded cards are covered only by unit tests (T-016).
+
+The v1.0.1 release zip shows no match score and a blank Match tab. The fix is in `30a033b` but not in the zip. The blank Match tab was not reproduced on the Greenhouse fixture.
+
+Glassdoor selectors are unverified. Auto-open on Glassdoor needs a non-generic adapter result, so it stays off if those selectors miss (T-036).
+
+Form auto-detect runs on every https page and needs `https://*/*` content-script matches. Chrome shows an "all websites" warning at install. Detection is a heuristic and may open on a non-job form or miss an unusual one (T-037).
+
+Bulk email puts up to 50 addresses in one To field, so recipients can see each other. Gmail's DOM is needed for the resume attachment, and the flow is untested end to end (T-038).

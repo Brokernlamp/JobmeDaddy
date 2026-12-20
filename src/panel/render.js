@@ -1,5 +1,6 @@
 // DOM builders for the side panel. Every string goes through textContent, so page or resume text can't inject markup.
 import { labelFor } from '../core/matching.js';
+import { LEARNED_DRAG_TYPE } from '../core/learned.js';
 import { MIN_SAMPLE, STATUS_LABELS } from '../core/selection.js';
 
 export function el(tag, text = '', className = '') {
@@ -400,6 +401,13 @@ export function learnedRow(entry, handlers) {
   head.append(label, statusPill);
 
   const value = el('div', entry.value, 'learned-value');
+  value.draggable = true;
+  value.title = 'Drag this answer onto a form field';
+  value.addEventListener('dragstart', (event) => {
+    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.setData(LEARNED_DRAG_TYPE, entry.value);
+    event.dataTransfer.setData('text/plain', entry.value);
+  });
   const metaParts = [
     entry.site ? `from ${entry.site}` : null,
     `used ${entry.usageCount || 0}x`,

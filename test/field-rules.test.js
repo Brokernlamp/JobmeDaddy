@@ -31,6 +31,11 @@ test('handles required asterisks and underscored field names', () => {
   assert.deepEqual(classifyField({ name: 'urls[LinkedIn]', type: 'text', tag: 'input' }), { kind: 'profile', key: 'linkedin' });
 });
 
+test('a "Tell me about yourself" field gets the profile summary, not the essay draft', () => {
+  assert.deepEqual(classifyField({ label: 'Tell me about yourself', type: 'textarea', tag: 'textarea' }), { kind: 'profile', key: 'summary' });
+  assert.equal(profileValue({ summary: 'Backend engineer, 4 years.' }, 'summary'), 'Backend engineer, 4 years.');
+});
+
 test('a sensitive label is skipped even when the field name looks harmless', () => {
   assert.deepEqual(classifyField({ label: 'Gender', name: 'name', type: 'select-one', tag: 'select' }), { kind: 'skip', reason: 'demographic question' });
 });

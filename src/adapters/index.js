@@ -1,9 +1,9 @@
-import { greenhouse, lever, naukri, indeed } from './sites.js';
+import { glassdoor, greenhouse, lever, naukri, indeed } from './sites.js';
 import { scrapeGenericDom, readJobJsonLd } from './generic.js';
 import { isListingPage } from './listings.js';
 import { parseJobText } from '../core/job-text.js';
 
-const ADAPTERS = [greenhouse, lever, naukri, indeed];
+const ADAPTERS = [greenhouse, lever, naukri, indeed, glassdoor];
 
 /**
  * Scrapes the current document. Site adapters win. On a search results page (no single posting) the result has kind 'listing'.

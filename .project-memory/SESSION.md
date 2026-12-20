@@ -5,24 +5,42 @@ Latest session handoff. The summary is set with `devkit-ai memory update --summa
 ## Summary
 
 <!-- devkit:begin session-summary -->
-Populated project memory for the current codebase
+Glassdoor scoring, form auto-detect, outreach and memory drag-and-drop implemented; tests 101/101; live checks pending
 <!-- devkit:end session-summary -->
 
 ## Changed files
 
 <!-- devkit:begin changed-files -->
-- `.gitignore`
-- `PROGRESS.md`
 - `README.md`
-- `design-system/jobmedaddy/MASTER.md`
-- `design-system/jobmedaddy/tokens.css`
-- `design-system/jobmedaddy/tokens.json`
+- `extension/manifest.json`
+- `src/adapters/index.js`
+- `src/adapters/listings.js`
+- `src/adapters/sites.js`
+- `src/background/gemini-client.js`
+- `src/background/service-worker.js`
+- `src/content/dom-fill.js`
+- `src/content/index.js`
+- `src/content/outreach-watch.js`
+- `src/core/field-rules.js`
+- `src/core/gemini.js`
+- `src/core/learned.js`
+- `src/core/outreach.js`
 - `src/panel/panel-template.js`
+- `src/panel/panel.js`
+- `src/panel/render.js`
+- `test/field-rules.test.js`
+- `test/gemini.test.js`
+- `test/learned.test.js`
+- `test/outreach.test.js`
+- `src/adapters/application-form.js`
+- `src/content/memory-drop.js`
+- `src/core/intent.js`
+- `test/application-form.test.js`
 <!-- devkit:end changed-files -->
 
 ## Current work
 
-- Cleanup for release: `Videos/` and `brag-output/` moved out of the repo to `../JobMeDaddy-marketing/`. `PROGRESS.md` and `design-system/` removed from the repo (copies in `../JobMeDaddy-marketing/archive/`). `.gitignore` now lists only build output, env files, logs, and `.DS_Store`.
-- Memory files rewritten to match the extension-only v1.0.0 state. NEXT.md was rewritten to remove web-app tasks and add T-031, T-034, and T-035.
-- Uncommitted: the deletions above, the `.gitignore`, `README.md`, `src/panel/panel-template.js`, and `.project-memory/`.
-- Still open: commit and push, then the manual GitHub Release. The next suggested task is T-013 (loading `dist/` unpacked in Chrome).
+- Uncommitted: Glassdoor adapter and JSON-LD yield (T-036), application-form auto-detect and content-script rewiring (T-037), generic outreach drafts and batched bulk email (T-038), intent routing and memory drag-and-drop (T-039), and the README and manifest updates.
+- New test: `test/application-form.test.js`. `npm test` passes 101/101 and `npm run build` succeeds.
+- Headless Chrome fixture checks (in `/tmp`, not in the repo): a Glassdoor-style posting with JSON-LD is scored as a job, a newsletter form is not flagged, and a job application form is flagged.
+- Still open: a live check of Glassdoor, a real application form, and a Gmail send. Then commit, push, and the manual v1.0.1 GitHub Release (T-013 is still the next live check).

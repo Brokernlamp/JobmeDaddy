@@ -18,6 +18,30 @@ test('same label matches across punctuation, casing, and required markers', () =
   assert.equal(matchStrength({ ...linkedin }, other), 2);
 });
 
+test('a saved Introduction answer matches a "Tell me about yourself" question once confirmed', () => {
+  const saved = upsertLearned([], {
+    fingerprint: buildFingerprint({ label: 'Introduction', tag: 'textarea' }),
+    value: 'I am a product manager with 5 years of experience.',
+    label: 'Introduction',
+    site: 'greenhouse.io',
+    id: 'intro-1',
+    now: 1,
+  }).list;
+  const question = buildFingerprint({ label: 'Tell me about yourself', tag: 'textarea' });
+  assert.equal(findLearnedValue(saved, question), null, 'unconfirmed entries never auto-fill');
+  const hit = findLearnedValue(confirmEntry(saved, 'intro-1', 2), question);
+  assert.equal(hit?.id, 'intro-1');
+  assert.equal(matchStrength(saved[0], buildFingerprint({ label: 'Why do you want to work here?', tag: 'textarea' })), 0);
+});
+
+test('an exact label still outranks an intent-only match', () => {
+  const exact = { kind: 'textarea', labelKey: 'tell me about yourself', contextKey: '', nameKey: '' };
+  const intent = { kind: 'textarea', labelKey: 'introduction', contextKey: '', nameKey: '' };
+  const fingerprint = buildFingerprint({ label: 'Tell me about yourself', tag: 'textarea' });
+  assert.equal(matchStrength(exact, fingerprint), 2);
+  assert.equal(matchStrength(intent, fingerprint), 1);
+});
+
 test('field name is only used when neither side has a label', () => {
   const named = buildFingerprint({ label: '', name: 'job[answers][3][text_value]', tag: 'textarea' });
   const sameName = buildFingerprint({ label: '', name: 'job[answers][7][text_value]', tag: 'textarea' });

@@ -221,3 +221,43 @@ Task format (this comment is ignored by the parser):
 - Depends on: T-009
 - Files: src/panel/panel-template.js, src/panel/render.js, extension/styles.css, src/options/
 - Acceptance: a UX review of the panel and Options page is done, the top issues are fixed, and the T-009 stub-page check passes at 300 px panel width.
+
+### T-036: Show match scores on Glassdoor job postings
+- Status: in-progress
+- Priority: P1
+- Origin: confirmed
+- Depends on: none
+- Files: src/adapters/sites.js, src/adapters/index.js, src/adapters/listings.js, src/adapters/generic.js
+- Acceptance: a Glassdoor single posting shows a score in the panel, not a listing view. Verified on a headless fixture with JSON-LD and similar-job cards (done). Still needed: one live Glassdoor posting, and the Glassdoor selectors confirmed.
+
+### T-037: Auto-detect job application forms on any site
+- Status: in-progress
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-036
+- Files: src/adapters/application-form.js, src/content/index.js, extension/manifest.json, test/application-form.test.js
+- Acceptance: `looksLikeApplicationPage` is true on a job application form on an unlisted site and false on a newsletter form, and the panel opens on the first. Unit tests and the headless detector check pass (done). Still needed: the panel opening on one real application form, and a live check on a non-job form.
+
+### T-038: Outreach with generic introductions and batched bulk email
+- Status: in-progress
+- Priority: P1
+- Origin: confirmed
+- Depends on: none
+- Files: src/core/outreach.js, src/content/outreach-watch.js, src/panel/panel.js, src/background/service-worker.js, test/outreach.test.js
+- Acceptance: the Gmail draft has no search or page title in its subject or body, and bulk email opens one Gmail tab per batch of 50. Unit tests pass (done). Still needed: one live Gmail send with the resume attached.
+
+### T-039: Smarter autofill and drag-and-drop memory
+- Status: in-progress
+- Priority: P1
+- Origin: confirmed
+- Depends on: none
+- Files: src/core/intent.js, src/core/learned.js, src/core/field-rules.js, src/content/dom-fill.js, src/content/memory-drop.js, src/panel/render.js
+- Acceptance: a "Tell me about yourself" field fills from a confirmed "Introduction" answer, and a saved answer can be dropped into a field. Unit tests pass (done). Still needed: a live check on a real form.
+
+### T-040: Restore match score styles in the panel
+- Status: done
+- Priority: P0
+- Origin: confirmed
+- Depends on: none
+- Files: src/panel/panel-template.js
+- Acceptance: match scores and the Match tab render again. Confirmed by comparing the panel CSS with commit 62215f0 (done in `30a033b`). The v1.0.1 zip does not include this fix.

@@ -116,12 +116,7 @@ function renderOutreachCard(post, { author, roleTitle, body, url, emails, phones
   }
   card.append(top);
 
-  const draft = buildOutreachDraft({
-    profile,
-    roleTitle,
-    company: author,
-    matchedSkills: match?.matched || [],
-  });
+  const draft = buildOutreachDraft({ profile });
 
   const baseBtn =
     'padding:5px 10px;border-radius:7px;border:1px solid #CBD5E1;background:#FFFFFF;color:#134E4A;font:600 11px/1.2 inherit;cursor:pointer;';
@@ -144,31 +139,17 @@ function renderOutreachCard(post, { author, roleTitle, body, url, emails, phones
       sendBtn.disabled = true;
       sendBtn.textContent = 'Preparing...';
       try {
-        let finalDraft = draft;
-        try {
-          const res = await chrome.runtime.sendMessage({
-            type: 'GENERATE_COLD_EMAIL',
-            postText: body,
-            roleTitle,
-            company: author,
-            matchedSkills: match?.matched || [],
-          });
-          if (res?.subject && res?.body) finalDraft = res;
-        } catch {
-          finalDraft = draft;
-        }
-
         const opened = await chrome.runtime
           .sendMessage({
             type: 'OPEN_GMAIL_COMPOSE',
             to: email,
-            subject: finalDraft.subject,
-            body: finalDraft.body,
+            subject: draft.subject,
+            body: draft.body,
           })
           .catch(() => null);
 
         if (!opened || opened.error) {
-          window.open(buildGmailComposeUrl({ to: email, ...finalDraft }), '_blank', 'noopener');
+          window.open(buildGmailComposeUrl({ to: email, ...draft }), '_blank', 'noopener');
         }
 
         await chrome.runtime
@@ -180,8 +161,8 @@ function renderOutreachCard(post, { author, roleTitle, body, url, emails, phones
               recipientName: author,
               roleTitle,
               postUrl: url,
-              subject: finalDraft.subject,
-              messageBody: finalDraft.body,
+              subject: draft.subject,
+              messageBody: draft.body,
               matchScore: match?.score ?? match?.roleScore ?? null,
               status: 'sent',
             },
@@ -278,8 +259,8 @@ export function collectPageContacts(doc, profile = null) {
     const { emails, phones } = extractContacts(body);
     if (emails.length === 0 && phones.length === 0) continue;
 
-    const author = posts.length > 0 ? postAuthor(node) : (doc.title || location.hostname);
-    const roleTitle = posts.length > 0 ? firstMeaningfulLine(body) : (doc.title || 'Page Contact');
+    const author = posts.length > 0 ? postAuthor(node) : location.hostname;
+    const roleTitle = posts.length > 0 ? firstMeaningfulLine(body) : 'Page Contact';
     const url = posts.length > 0 ? postPermalink(node) : location.href;
     const match = profile
       ? scoreCard(profile, { title: roleTitle, company: author, snippet: body, tags: [] })

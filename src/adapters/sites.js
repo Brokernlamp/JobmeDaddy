@@ -45,6 +45,20 @@ export const naukri = {
   },
 };
 
+// Glassdoor's class names are hashed, so the data-test attributes come first. A split view on a search page (?jl=<id>) shows one posting.
+export const glassdoor = {
+  name: 'glassdoor',
+  matches: (location) =>
+    /(^|\.)glassdoor\.[a-z.]+$/.test(location.hostname) && (/\/job-listing\//i.test(location.pathname) || /[?&]jl=/.test(location.search)),
+  scrape(doc) {
+    return {
+      title: text(doc.querySelector('[data-test="job-title"], [class*="JobDetails_jobTitle" i], h1')),
+      company: firstLine(doc.querySelector('[data-test="employerName"], [data-test="employer-name"], [class*="compactEmployerName" i]')),
+      description: text(doc.querySelector('[data-test="jobDescriptionContent"], [class*="JobDetails_jobDescription" i]')),
+    };
+  },
+};
+
 export const indeed = {
   name: 'indeed',
   // /viewjob (and /m/viewjob) is the full posting. Search pages, including the split-view preview, are listings.

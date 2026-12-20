@@ -1,3 +1,4 @@
+import { looksLikeApplicationPage } from '../adapters/application-form.js';
 import { scrapeJob } from '../adapters/index.js';
 import { badgePage, isListingPage, rankPage, restoreOrder } from '../adapters/listings.js';
 import { isFilterActive } from '../core/listing-filter.js';
@@ -5,20 +6,24 @@ import { createPanel } from '../panel/panel.js';
 import { startApplyWatch } from './apply-watch.js';
 import { autofillDocument } from './dom-fill.js';
 import { startLearning } from './learn.js';
+import { startMemoryDrop } from './memory-drop.js';
 import { startNaukriWatch } from './naukri-watch.js';
 import { collectPageContacts, scrollAndCollectContacts, startOutreachWatch } from './outreach-watch.js';
 
-// Same hosts as the content_scripts entry in extension/manifest.json.
-// Greenhouse and Lever always open the panel. Naukri and Indeed open it only on a single posting, not on search results.
+// Job hosts that get the panel on load. Greenhouse and Lever always open it. Naukri, Indeed and Glassdoor open it only on a single posting, not on search results.
+// Every other https page stays quiet until it shows a job application form (looksLikeApplicationPage).
+const KNOWN_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|naukri\.com|indeed\.com|glassdoor\.[a-z.]+|linkedin\.com)$/;
 const AUTO_OPEN_HOSTS = /(^|\.)(greenhouse\.io|lever\.co)$/;
-const DETAIL_OPEN_HOSTS = /(^|\.)(naukri\.com|indeed\.com)$/;
+const DETAIL_OPEN_HOSTS = /(^|\.)(naukri\.com|indeed\.com|glassdoor\.[a-z.]+)$/;
 const MIN_DETAIL_TEXT = 200;
 
 function shouldAutoOpen() {
   if (AUTO_OPEN_HOSTS.test(location.hostname)) return true;
-  if (!DETAIL_OPEN_HOSTS.test(location.hostname)) return false;
-  const job = scrapeJob(globalThis.location, document);
-  return job.kind === 'job' && job.source !== 'generic' && job.pageText.length >= MIN_DETAIL_TEXT;
+  if (DETAIL_OPEN_HOSTS.test(location.hostname)) {
+    const job = scrapeJob(globalThis.location, document);
+    return job.kind === 'job' && job.source !== 'generic' && job.pageText.length >= MIN_DETAIL_TEXT;
+  }
+  return !KNOWN_HOSTS.test(location.hostname) && looksLikeApplicationPage(globalThis.location, document);
 }
 
 async function badgeCurrentListing() {
@@ -33,11 +38,78 @@ async function badgeCurrentListing() {
   }
 }
 
-// Runs from the manifest on job hosts and from the service worker on demand, so it can run more than once.
-if (!globalThis.__jobMeDaddy) {
-  // Every frame learns from its own user edits. Only the top frame gets a panel.
+// Panel and watchers for the top frame. They start once: on load for known job hosts, when a page shows an application form, or on a toolbar click.
+let panel = null;
+let learning = false;
+let openedForHref = '';
+let formWatchTimer = null;
+
+function startLearningOnce() {
+  if (learning) return;
+  learning = true;
   startLearning();
-  const panel = window.top === window ? createPanel() : null;
+}
+
+// Auto-badge newly scrolled or paginated job cards on search results pages.
+function observeListings() {
+  if (!document.body) return;
+  let badgeTimer = null;
+  const listingObserver = new MutationObserver(() => {
+    if (badgeTimer || !isListingPage(globalThis.location, document)) return;
+    badgeTimer = setTimeout(() => {
+      badgeTimer = null;
+      badgeCurrentListing();
+    }, 350);
+  });
+  listingObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+function ensurePanel() {
+  if (window.top !== window) return null;
+  if (panel) return panel;
+  panel = createPanel();
+  startLearningOnce();
+  startNaukriWatch(panel);
+  startApplyWatch(panel);
+  startOutreachWatch();
+  startMemoryDrop();
+  badgeCurrentListing();
+  observeListings();
+  return panel;
+}
+
+// Opens the panel once per URL, so a panel the user closed does not reopen on the same page.
+function openPanelForPage() {
+  const current = ensurePanel();
+  if (!current || openedForHref === location.href) return;
+  openedForHref = location.href;
+  current.open();
+}
+
+function checkForApplicationForm() {
+  if (window.top !== window || KNOWN_HOSTS.test(location.hostname) || panel) return;
+  if (looksLikeApplicationPage(globalThis.location, document)) openPanelForPage();
+}
+
+// Other sites: a light observer re-checks the page (at most once a second) until the panel opens.
+function watchForApplicationForm() {
+  if (window.top !== window || KNOWN_HOSTS.test(location.hostname) || !document.body) return;
+  const observer = new MutationObserver(() => {
+    if (panel) {
+      observer.disconnect();
+      return;
+    }
+    if (formWatchTimer) return;
+    formWatchTimer = setTimeout(() => {
+      formWatchTimer = null;
+      checkForApplicationForm();
+    }, 1000);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+// Runs from the manifest on every https page and from the service worker on demand, so it can run more than once.
+if (!globalThis.__jobMeDaddy) {
   globalThis.__jobMeDaddy = {
     scrape: () => scrapeJob(globalThis.location, document),
     autofill: (profile, resumeFile, job, learned) => autofillDocument(document, { profile, resumeFile, job, learned }),
@@ -53,40 +125,32 @@ if (!globalThis.__jobMeDaddy) {
       }
       return rankPage(globalThis.location, document, profile, { sort, filter });
     },
-    toggle: () => panel?.toggle(),
+    // The toolbar button creates the panel on any site, then toggles it.
+    toggle: () => ensurePanel()?.toggle(),
   };
-  if (panel && shouldAutoOpen()) panel.open();
-  if (panel) {
-    startNaukriWatch(panel);
-    startApplyWatch(panel);
-    startOutreachWatch();
-    badgeCurrentListing();
 
-    // Auto-badge newly scrolled/paginated job cards on search results pages.
-    let badgeTimer = null;
-    if (document.body) {
-      const listingObserver = new MutationObserver(() => {
-        if (badgeTimer || !isListingPage(globalThis.location, document)) return;
-        badgeTimer = setTimeout(() => {
-          badgeTimer = null;
-          badgeCurrentListing();
-        }, 350);
-      });
-      listingObserver.observe(document.body, { childList: true, subtree: true });
-    }
+  if (KNOWN_HOSTS.test(location.hostname)) {
+    // Every frame of a job host learns from its own user edits.
+    startLearningOnce();
+    if (shouldAutoOpen()) openPanelForPage();
+    else ensurePanel();
   }
 
-  // Single-page apps change the job without reloading. Re-scan when the URL changes.
-  if (panel) {
+  if (window.top === window) {
+    checkForApplicationForm();
+    watchForApplicationForm();
+
+    // Single-page apps change the job without reloading. Re-scan when the URL changes.
     let lastHref = location.href;
     setInterval(() => {
       if (location.href === lastHref) return;
       lastHref = location.href;
       // A sort applies to the page it was run on, so put the original order back on the new page.
       restoreOrder();
-      if (shouldAutoOpen()) panel.open();
-      else panel.refresh().catch(() => {});
-      badgeCurrentListing();
+      if (shouldAutoOpen()) openPanelForPage();
+      else panel?.refresh().catch(() => {});
+      if (panel) badgeCurrentListing();
     }, 1000);
   }
 }
+

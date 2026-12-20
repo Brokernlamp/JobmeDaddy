@@ -380,6 +380,7 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .empty-state p { margin: 0; font-size: 12px; }
 .learned-label { font-weight: 700; color: var(--color-fg); overflow-wrap: anywhere; }
 .learned-value { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #1E293B; }
+.learned-value[draggable="true"] { cursor: grab; }
 .learned-meta { margin: 0 0 8px; font-size: 11px; color: var(--color-muted-fg); }
 .learned-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .badge {

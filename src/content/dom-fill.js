@@ -27,7 +27,7 @@ function dispatchChange(el) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function setValue(el, value) {
+export function setValue(el, value) {
   setNativeValue(el, value);
   markFilled(el, value);
   dispatchChange(el);

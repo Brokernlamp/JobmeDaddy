@@ -2,7 +2,7 @@ import { getProfile, getResumeFile } from '../shared/storage.js';
 import { getApplications } from '../shared/applications-store.js';
 import { getLearnedFields, markLearnedUsed } from '../shared/learned-store.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
-import { generateColdEmail, generateLinkedInQueries } from './gemini-client.js';
+import { generateLinkedInQueries } from './gemini-client.js';
 import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
 import { buildGmailComposeUrl } from '../core/outreach.js';
 
@@ -115,7 +115,9 @@ async function handle(message, sender) {
       getResumeFile(),
     ]);
     if (tab?.id && resumeFile) {
-      attachResumeInGmailTab(tab.id, resumeFile).catch(() => {});
+      const attaching = attachResumeInGmailTab(tab.id, resumeFile).catch(() => {});
+      // Bulk sends wait here so the next compose does not start before this resume is attached.
+      if (message.waitForAttach) await attaching;
     }
     return { ok: true, attachedResume: Boolean(resumeFile) };
   }
@@ -124,17 +126,6 @@ async function handle(message, sender) {
     const profile = await getProfile();
     if (!profile) throw new Error('Upload your resume in Options first.');
     return generateLinkedInQueries(profile);
-  }
-
-  if (message.type === 'GENERATE_COLD_EMAIL') {
-    const profile = await getProfile();
-    return generateColdEmail({
-      profile,
-      postText: message.postText,
-      roleTitle: message.roleTitle,
-      company: message.company,
-      matchedSkills: message.matchedSkills,
-    });
   }
 
   if (message.type === 'RECORD_OUTREACH') {

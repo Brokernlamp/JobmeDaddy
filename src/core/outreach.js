@@ -42,26 +42,24 @@ export function extractContacts(text) {
   };
 }
 
-export function buildOutreachDraft({ profile, roleTitle = '', company = '', matchedSkills = [] }) {
+// A generic introduction with the resume attached. It never uses page titles or job details,
+// so text such as "Search | LinkedIn" cannot leak into the email.
+export function buildOutreachDraft({ profile } = {}) {
   const name = profile?.contact?.fullName || '';
-  const years = profile?.yearsOfExperience ? `${profile.yearsOfExperience}+ years` : '';
-  const skillsText = matchedSkills.slice(0, 4).join(', ');
-  const rolePart = roleTitle ? `${roleTitle}${company ? ` at ${company}` : ''}` : 'the open role';
+  const years = profile?.yearsOfExperience ? ` I have ${profile.yearsOfExperience}+ years of experience.` : '';
 
-  const subject = roleTitle
-    ? `Application for ${roleTitle}${company ? ` — ${name || 'Candidate'}` : ''}`
-    : `Interested in your hiring post${name ? ` — ${name}` : ''}`;
+  const subject = name ? `Introduction - ${name}` : 'Introduction and resume';
 
   const lines = [
     'Hi,',
     '',
-    `I saw your post about ${rolePart} and would love to apply.${years ? ` I bring ${years} of experience` : ''}${skillsText ? ` with ${skillsText}` : ''}.`,
+    `I hope you are doing well. I am ${name || 'a job seeker'} and I am looking for new opportunities.${years}`,
     '',
-    'I have attached my resume for your review. Happy to connect for a quick chat.',
+    'I have attached my resume for your review. I would be glad to connect if there is a suitable role.',
     '',
-    `Best regards,`,
+    'Best regards,',
     name || 'Applicant',
-  ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+  ];
 
   return { subject, body: lines.join('\n') };
 }

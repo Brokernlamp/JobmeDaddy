@@ -14,7 +14,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.linkedin.com/*"],
+      "matches": ["https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }

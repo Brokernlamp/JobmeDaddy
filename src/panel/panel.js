@@ -14,6 +14,7 @@ const HOST_TAG = 'jobmedaddy-panel';
 const OPEN_CLASS = 'jmd-open';
 const MIN_JOB_TEXT = 200;
 const AUTOFILL_LABEL = 'Autofill this application';
+const BULK_EMAIL_BATCH_SIZE = 50;
 // Inline styles win over the host page's stylesheets, so the 0px host can't be restyled by the page.
 const HOST_STYLE = [
   'all: initial',
@@ -420,12 +421,7 @@ export function createPanel() {
 
           const actions = document.createElement('div');
           actions.className = 'learned-actions';
-          const draft = buildOutreachDraft({
-            profile,
-            roleTitle: item.roleTitle,
-            company: item.author,
-            matchedSkills: item.matchedSkills || [],
-          });
+          const draft = buildOutreachDraft({ profile });
 
           for (const email of item.emails) {
             const btn = el('button', `Send Email (${email})`, 'small confirm');
@@ -434,19 +430,7 @@ export function createPanel() {
               btn.disabled = true;
               btn.textContent = 'Preparing...';
               try {
-                let finalDraft = draft;
-                try {
-                  const res = await send({
-                    type: 'GENERATE_COLD_EMAIL',
-                    postText: item.body,
-                    roleTitle: item.roleTitle,
-                    company: item.author,
-                    matchedSkills: item.matchedSkills || [],
-                  });
-                  if (res?.subject && res?.body) finalDraft = res;
-                } catch {
-                  finalDraft = draft;
-                }
+                const finalDraft = draft;
                 await send({
                   type: 'OPEN_GMAIL_COMPOSE',
                   to: email,
@@ -631,37 +615,38 @@ export function createPanel() {
     waBtn.disabled = true;
     statusEl.hidden = false;
     const profile = await getProfile();
-    let sentCount = 0;
+    const draft = buildOutreachDraft({ profile });
 
+    // Recipients are added to the To field in batches, so only one compose tab opens at a time.
+    const recipients = [];
+    const seen = new Set();
+    for (const item of targets) {
+      for (const email of item.emails) {
+        const key = email.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        recipients.push({ email, item });
+      }
+    }
+    const batches = [];
+    for (let i = 0; i < recipients.length; i += BULK_EMAIL_BATCH_SIZE) {
+      batches.push(recipients.slice(i, i + BULK_EMAIL_BATCH_SIZE));
+    }
+
+    let sentCount = 0;
     try {
-      for (const item of targets) {
-        for (const email of item.emails) {
-          statusEl.textContent = `Preparing email ${sentCount + 1}/${targets.length} (${email})...`;
-          const fallbackDraft = buildOutreachDraft({
-            profile,
-            roleTitle: item.roleTitle,
-            company: item.author,
-            matchedSkills: item.matchedSkills || [],
-          });
-          let finalDraft = fallbackDraft;
-          try {
-            const res = await send({
-              type: 'GENERATE_COLD_EMAIL',
-              postText: item.body,
-              roleTitle: item.roleTitle,
-              company: item.author,
-              matchedSkills: item.matchedSkills || [],
-            });
-            if (res?.subject && res?.body) finalDraft = res;
-          } catch {
-            finalDraft = fallbackDraft;
-          }
-          await send({
-            type: 'OPEN_GMAIL_COMPOSE',
-            to: email,
-            subject: finalDraft.subject,
-            body: finalDraft.body,
-          }).catch(() => {});
+      for (let index = 0; index < batches.length; index++) {
+        const batch = batches[index];
+        statusEl.textContent = `Opening Gmail batch ${index + 1}/${batches.length} (${batch.length} recipients)...`;
+        const opened = await send({
+          type: 'OPEN_GMAIL_COMPOSE',
+          to: batch.map((r) => r.email).join(','),
+          subject: draft.subject,
+          body: draft.body,
+          waitForAttach: true,
+        }).then(() => true, () => false);
+        if (!opened) continue;
+        for (const { email, item } of batch) {
           await send({
             type: 'RECORD_OUTREACH',
             entry: {
@@ -670,17 +655,16 @@ export function createPanel() {
               recipientName: item.author,
               roleTitle: item.roleTitle,
               postUrl: item.url,
-              subject: finalDraft.subject,
-              messageBody: finalDraft.body,
+              subject: draft.subject,
+              messageBody: draft.body,
               matchScore: item.matchScore,
               status: 'sent',
             },
           }).catch(() => {});
           sentCount++;
-          await new Promise((r) => setTimeout(r, 500));
         }
       }
-      statusEl.textContent = `Opened & logged ${sentCount} Gmail compose tab(s) with resume attached.`;
+      statusEl.textContent = `Opened ${batches.length} Gmail compose tab(s) and logged ${sentCount} recipient(s). Check each tab's resume before sending.`;
       await renderOutreachData(false);
     } catch (err) {
       setError(err.message);
@@ -706,12 +690,7 @@ export function createPanel() {
       for (const item of targets) {
         for (const phone of item.phones) {
           statusEl.textContent = `Opening WhatsApp ${sentCount + 1}/${targets.length} (${phone.display})...`;
-          const draft = buildOutreachDraft({
-            profile,
-            roleTitle: item.roleTitle,
-            company: item.author,
-            matchedSkills: item.matchedSkills || [],
-          });
+          const draft = buildOutreachDraft({ profile });
           await send({
             type: 'OPEN_TAB',
             url: buildWhatsAppUrl({ phoneDigits: phone.digits, text: draft.body }),

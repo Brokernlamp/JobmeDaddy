@@ -3,13 +3,10 @@
 import { getGeminiApiKey } from '../shared/storage.js';
 import { saveMarketFilters } from '../shared/outreach-store.js';
 import {
-  buildColdEmailPrompt,
   buildQueriesPrompt,
   fallbackMarketProfile,
-  parseColdEmailResponse,
   parseMarketFiltersResponse,
 } from '../core/gemini.js';
-import { buildOutreachDraft } from '../core/outreach.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
@@ -53,20 +50,5 @@ export async function generateLinkedInQueries(profile) {
     const filters = { ...fallbackMarketProfile(profile), usedAi: false, error: err.message, updatedAt: Date.now() };
     await saveMarketFilters(filters);
     return filters;
-  }
-}
-
-export async function generateColdEmail({ profile, postText, roleTitle, company, matchedSkills }) {
-  const fallback = buildOutreachDraft({ profile, roleTitle, company, matchedSkills });
-  const apiKey = await getGeminiApiKey();
-  if (!apiKey) {
-    return { ...fallback, usedAi: false };
-  }
-  try {
-    const raw = await callGemini(apiKey, buildColdEmailPrompt({ profile, postText, roleTitle, company, matchedSkills }));
-    const parsed = parseColdEmailResponse(raw, fallback);
-    return { ...parsed, usedAi: true };
-  } catch (err) {
-    return { ...fallback, usedAi: false, error: err.message };
   }
 }

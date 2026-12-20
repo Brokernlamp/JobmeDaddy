@@ -1,3 +1,5 @@
+import { intentOf } from './intent.js';
+
 // Decides what each application form field should receive. Pure logic, no DOM access.
 // Sensitive questions (EEO, pay, work authorization, referral source) are never filled.
 const NEVER_FILL = [
@@ -78,6 +80,10 @@ export function classifyField(field) {
   const blocked = findBlocked(label) || findBlocked(name);
   if (blocked) return { kind: 'skip', reason: blocked.reason };
 
+  if (tag === 'textarea' || tag === 'input') {
+    if (intentOf(label) === 'intro' || intentOf(name) === 'intro') return { kind: 'profile', key: 'summary' };
+  }
+
   if (tag === 'textarea' && (ESSAY_RE.test(label) || ESSAY_RE.test(name))) return { kind: 'essay' };
 
   const auto = AUTOCOMPLETE_KEYS[String(field.autocomplete || '').toLowerCase()];
@@ -117,6 +123,7 @@ export function profileValue(profile, key) {
     school: firstSchool.school,
     degree: firstSchool.degree,
     graduationYear: firstSchool.graduationYear,
+    summary: profile.summary,
   };
   return String(values[key] || '').trim();
 }

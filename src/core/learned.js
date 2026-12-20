@@ -1,7 +1,10 @@
 // Pure logic for learned form answers: fingerprints, match strength, capture rules, and list updates.
 // No DOM or chrome access, so it runs under Node tests.
+import { intentOf } from './intent.js';
 
 export const MAX_LEARNED_LENGTH = 4000;
+/** Custom drag type for a saved memory. Only the panel sets it and only page drop targets read it. */
+export const LEARNED_DRAG_TYPE = 'application/x-jobmedaddy-memory';
 const MAX_LABEL_LENGTH = 120;
 
 /** Lowercases and keeps letters and digits, so "LinkedIn URL *" and "linkedin url" compare equal. */
@@ -44,13 +47,17 @@ export function buildFingerprint({ label = '', name = '', id = '', tag = 'input'
 /**
  * How well a stored entry matches a field. 0 means no match.
  * Labels decide when both sides have one. The field name is only used when neither side has a label.
- * 3 = same label and same surrounding context, 2 = same label, 1 = same name without labels.
+ * 3 = same label and same surrounding context, 2 = same label,
+ * 1 = same intent with different wording (e.g. "Introduction" vs "Tell me about yourself"), or same name without labels.
  */
 export function matchStrength(entry, fingerprint) {
   if (entry.kind !== fingerprint.kind) return 0;
   if (fingerprint.labelKey && entry.labelKey) {
-    if (entry.labelKey !== fingerprint.labelKey) return 0;
-    return entry.contextKey && entry.contextKey === fingerprint.contextKey ? 3 : 2;
+    if (entry.labelKey === fingerprint.labelKey) {
+      return entry.contextKey && entry.contextKey === fingerprint.contextKey ? 3 : 2;
+    }
+    const intent = intentOf(entry.labelKey);
+    return intent && intent === intentOf(fingerprint.labelKey) ? 1 : 0;
   }
   if (!fingerprint.labelKey && !entry.labelKey && fingerprint.nameKey && entry.nameKey === fingerprint.nameKey) return 1;
   return 0;

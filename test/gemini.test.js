@@ -4,7 +4,6 @@ import {
   buildCustomLinkedInQuery,
   buildLinkedInContentSearchUrl,
   fallbackLinkedInQueries,
-  parseColdEmailResponse,
   parseMarketFiltersResponse,
   parseQueriesResponse,
 } from '../src/core/gemini.js';
@@ -32,15 +31,6 @@ test('parseQueriesResponse parses JSON array or falls back cleanly', () => {
   );
   const fb = parseQueriesResponse('invalid', { skills: ['Go'] });
   assert.ok(fb.length >= 1);
-});
-
-test('parseColdEmailResponse extracts subject and body JSON', () => {
-  const parsed = parseColdEmailResponse(
-    '```json\n{"subject":"Backend Role","body":"Hi, I have 4 years in Node.js."}\n```',
-    { subject: 'Fallback', body: 'Fallback' },
-  );
-  assert.equal(parsed.subject, 'Backend Role');
-  assert.match(parsed.body, /Node\.js/);
 });
 
 test('parseMarketFiltersResponse extracts roleTitle, experienceLevel, workMode, and queries', () => {

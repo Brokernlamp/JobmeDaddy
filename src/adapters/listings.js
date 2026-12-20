@@ -2,6 +2,7 @@
 // Nodes are never moved or removed, so React-managed lists keep working. Restoring puts back the saved inline styles.
 import { rankOrder, scoreCard } from '../core/listing-rank.js';
 import { hiddenListingKeys, normalizeUrl } from '../core/listing-filter.js';
+import { readJobJsonLd } from './generic.js';
 
 const text = (node) => (node ? node.innerText || node.textContent || '' : '').trim();
 const firstLine = (node) => text(node).split('\n')[0].trim();
@@ -120,8 +121,11 @@ function findResults(location, doc) {
   return { site, nodes };
 }
 
+// A schema.org JobPosting marks a single posting, so the generic card heuristic must not call it a results page.
 export function isListingPage(location, doc) {
-  return findResults(location, doc) !== null;
+  const found = findResults(location, doc);
+  if (!found) return false;
+  return found.site.name !== 'generic-cards' || readJobJsonLd(doc) === null;
 }
 
 /** Puts the cards in the given key order. Cards not in the list keep their place after the ranked ones. */
