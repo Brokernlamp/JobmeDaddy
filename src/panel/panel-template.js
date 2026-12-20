@@ -295,7 +295,15 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .listing-row:first-child { border-top: 0; }
 .listing-row.hidden { opacity: 0.45; }
 .listing-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.listing-score { flex: 0 0 auto; font-weight: 700; color: var(--color-primary); }
+.score-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.score-number { font-size: 32px; font-weight: 700; }
+.score-label { font-weight: 600; }
+.score-strong { --score: #15803d; }
+.score-good { --score: #1d4ed8; }
+.score-partial { --score: #b45309; }
+.score-weak { --score: #b91c1c; }
+.score-header .score-number, .score-header .score-label, .listing-score { color: var(--score, var(--color-muted-fg)); }
+.score-unknown { color: var(--color-muted-fg); }
 .listing-title { font-weight: 600; overflow-wrap: anywhere; }
 .listing-meta { margin: 2px 0 0; font-size: 12px; color: var(--color-muted-fg); overflow-wrap: anywhere; }
 .skill-gap-note { margin: 6px 0 4px; font-size: 12px; }
