@@ -5,37 +5,13 @@ Latest session handoff. The summary is set with `devkit-ai memory update --summa
 ## Summary
 
 <!-- devkit:begin session-summary -->
-Glassdoor scoring, form auto-detect, outreach and memory drag-and-drop implemented; tests 101/101; live checks pending
+Released v1.0.2 zip with score-style fix; live checks still pending
 <!-- devkit:end session-summary -->
 
 ## Changed files
 
 <!-- devkit:begin changed-files -->
-- `README.md`
-- `extension/manifest.json`
-- `src/adapters/index.js`
-- `src/adapters/listings.js`
-- `src/adapters/sites.js`
-- `src/background/gemini-client.js`
-- `src/background/service-worker.js`
-- `src/content/dom-fill.js`
-- `src/content/index.js`
-- `src/content/outreach-watch.js`
-- `src/core/field-rules.js`
-- `src/core/gemini.js`
-- `src/core/learned.js`
-- `src/core/outreach.js`
-- `src/panel/panel-template.js`
-- `src/panel/panel.js`
-- `src/panel/render.js`
-- `test/field-rules.test.js`
-- `test/gemini.test.js`
-- `test/learned.test.js`
-- `test/outreach.test.js`
-- `src/adapters/application-form.js`
-- `src/content/memory-drop.js`
-- `src/core/intent.js`
-- `test/application-form.test.js`
+No uncommitted changes outside DevKit files.
 <!-- devkit:end changed-files -->
 
 ## Current work
