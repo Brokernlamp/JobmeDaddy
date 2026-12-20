@@ -1,6 +1,5 @@
 // Markup and styles for the injected side panel. They live inside a shadow root, so host-page CSS
 // can't reach them and these rules can't leak into the page.
-// Tokens follow design-system/jobmedaddy/MASTER.md & tokens.css.
 export const PANEL_CSS = `
 :host {
   --panel-w: clamp(320px, 26vw, 396px);

@@ -69,5 +69,3 @@ Only needed if you want to change the code.
 5. Run `npm run release` to build `release/JobMeDaddy-v<version>.zip` for a GitHub Release.
 
 After a rebuild, click the reload icon for JobMeDaddy on `chrome://extensions`.
-
-Progress and open decisions are in [PROGRESS.md](./PROGRESS.md).

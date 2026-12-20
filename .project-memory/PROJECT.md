@@ -2,7 +2,7 @@
 
 ## Purpose
 
-JobMeDaddy is a personal Chrome extension (Manifest V3) for job applications. It parses your PDF or DOCX resume once and keeps it in the browser. On job pages (Greenhouse, Lever, Naukri, Indeed, and a generic fallback) it reads the posting, scores how well you match, and shows the result in a side panel. It also ranks and filters job search results, tracks the applications you submit, and autofills application forms. It never clicks Submit, and no data is sent to a server.
+JobMeDaddy is a Chrome extension (Manifest V3) for job applications. It parses your PDF or DOCX resume once and keeps it in your browser. On job pages (Greenhouse, Lever, Naukri, Indeed, LinkedIn, and a generic fallback) it reads the posting, scores how well you match, and shows the result in a side panel. It also ranks and filters job search results, tracks the applications you mark as applied, autofills application forms, and drafts outreach emails in Gmail. It never clicks Submit. Data stays in `chrome.storage.local`; the only outside request is to the Gemini API, and only when you add your own key for AI outreach.
 
 ## Stack
 
@@ -17,9 +17,6 @@ JobMeDaddy is a personal Chrome extension (Manifest V3) for job applications. It
 ## Structure
 
 <!-- devkit:begin structure -->
-- `Videos/`
-- `brag-output/`
-- `design-system/`
 - `extension/`
 - `release/`
 - `scripts/`
@@ -37,11 +34,10 @@ JobMeDaddy is a personal Chrome extension (Manifest V3) for job applications. It
 ## Conventions
 
 - Plain JavaScript ES modules with no framework. `npm run build` bundles with esbuild into `dist/`, and `dist/` is loaded unpacked in Chrome (`build.mjs`).
-- Pure logic goes in `src/core/`. DOM code lives in `src/content/`, `src/panel/`, `src/options/`, and the page readers in `src/adapters/`. Tests cover the pure logic modules, and DOM modules are untested (`PROGRESS.md` Tests section).
+- Pure logic goes in `src/core/`. DOM code lives in `src/content/`, `src/panel/`, `src/options/`, and the page readers in `src/adapters/`. Tests cover the pure logic modules, and DOM modules are untested.
 - Run tests with `npm test`, which uses the Node built-in runner on `test/*.test.js`.
+- Build a release with `npm run release`, which writes `release/JobMeDaddy-v1.0.0.zip` (`scripts/package.mjs`).
 - Build panel DOM with text nodes. Dynamic content goes through `textContent` (`src/panel/render.js:1`), and `innerHTML` is used only for the static panel template (`src/panel/panel.js:41`).
 - Autofill never clicks buttons, so submitting stays with the user (`src/content/dom-fill.js:167`).
 - Storage keys live in `src/shared/` (`storage.js`, `learned-store.js`, `applications-store.js`).
 - Project tracking uses DevKit (`.project-memory/`).
-- Marketing video generation uses the `brag` skill (`https://github.com/latent-spaces/brag`).
-- Phase 2 specification lives in `docs/phase-2.md` (branch `phase-2`).
