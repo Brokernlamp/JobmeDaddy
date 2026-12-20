@@ -8,8 +8,8 @@ Works on Greenhouse, Lever, Naukri, Indeed, Glassdoor, and LinkedIn job pages, o
 
 You need Google Chrome (or another Chromium browser such as Edge or Brave).
 
-1. Go to the **Releases** page of this GitHub repository and download **JobMeDaddy-v1.0.1.zip** from the latest release.
-2. Find the downloaded zip (usually in your **Downloads** folder). Right-click it and choose **Extract All** (Windows) or double-click it (Mac). You now have a folder called **JobMeDaddy-v1.0.1**. Keep this folder somewhere permanent, such as **Documents**. Do not delete it after installing.
+1. Go to the **Releases** page of this GitHub repository and download **JobMeDaddy-v1.0.2.zip** from the latest release.
+2. Find the downloaded zip (usually in your **Downloads** folder). Right-click it and choose **Extract All** (Windows) or double-click it (Mac). You now have a folder called **JobMeDaddy-v1.0.2**. Keep this folder somewhere permanent, such as **Documents**. Do not delete it after installing.
 3. Open Chrome and type `chrome://extensions` in the address bar. Press Enter.
 4. Turn on **Developer mode** (switch at the top-right).
 5. Click **Load unpacked**.
