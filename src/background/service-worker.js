@@ -217,6 +217,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 // The toolbar icon shows or hides the panel on any page. Job hosts also get it automatically via the manifest.
+// Chrome blocks scripts on pages such as chrome:// and the Chrome Web Store, so a failed click shows a "!" badge with the reason.
+const ACTION_TITLE = 'Show or hide JobMeDaddy';
 chrome.action.onClicked.addListener(async (tab) => {
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
@@ -224,7 +226,15 @@ chrome.action.onClicked.addListener(async (tab) => {
       target: { tabId: tab.id },
       func: () => globalThis.__jobMeDaddy?.toggle(),
     });
+    await chrome.action.setBadgeText({ tabId: tab.id, text: '' });
+    await chrome.action.setTitle({ tabId: tab.id, title: ACTION_TITLE });
   } catch (error) {
     console.warn('JobMeDaddy: cannot open the panel on this page.', error);
+    await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: '#b00020' });
+    await chrome.action.setBadgeText({ tabId: tab.id, text: '!' });
+    await chrome.action.setTitle({
+      tabId: tab.id,
+      title: "JobMeDaddy can't run on this page. Open a normal website or a job page, then click the icon again.",
+    });
   }
 });
