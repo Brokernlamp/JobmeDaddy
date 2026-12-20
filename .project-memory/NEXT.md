@@ -195,15 +195,15 @@ Task format (this comment is ignored by the parser):
 - Priority: P0
 - Origin: confirmed
 - Depends on: none
-- Files: docs/phase-2.md, .project-memory/DECISIONS.md
-- Acceptance: stack (backend, DB, auth, web framework, LLM provider), free vs. paid split, data retention, and web app scope are decided and recorded in DECISIONS.md.
+- Files: removed in v1.0.0 (see DECISIONS.md). Previously: docs/phase-2.md, .project-memory/DECISIONS.md
+, DB, auth, web framework, LLM provider), free vs. paid split, data retention, and web app scope are decided and recorded in DECISIONS.md.
 
 ### T-024: Phase 2 Milestone 1 — Auth + sync skeleton
 - Status: done
 - Priority: P1
 - Origin: confirmed
 - Depends on: T-023
-- Files: supabase/migrations/0001_phase2_init.sql, web/, src/core/sync.js, src/shared/sync-store.js, src/background/sync-client.js, src/background/service-worker.js, extension/link.html, src/link/link.js, src/panel/
+- Files: removed in v1.0.0 (see DECISIONS.md). Previously: supabase/migrations/0001_phase2_init.sql, web/, src/core/sync.js, src/shared/sync-store.js, src/background/sync-client.js, src/background/service-worker.js, extension/link.html, src/link/link.js, src/panel/
 - Acceptance: web app sign-up/in (email/password + Google OAuth), extension linking flow storing refresh token in `chrome.storage.local` (service worker only), and two-way sync of resumes, applications, and learned answers with last-write-wins and sync status indicator.
 
 ### T-025: Phase 2 Milestone 2 — Web dashboard v1 + CSV export
@@ -211,22 +211,24 @@ Task format (this comment is ignored by the parser):
 - Priority: P1
 - Origin: confirmed
 - Depends on: T-024
-- Files: web/src/lib/dashboard/applications.ts, web/src/app/api/applications/[id]/route.ts, web/src/app/api/applications/export/route.ts, web/src/app/dashboard/applications-table.tsx, web/src/app/dashboard/page.tsx
+- Files: removed in v1.0.0 (see DECISIONS.md). Previously: web/src/lib/dashboard/applications.ts, web/src/app/api/applications/[id]/route.ts, web/src/app/api/applications/export/route.ts, web/src/app/dashboard/applications-table.tsx, web/src/app/dashboard/page.tsx
 - Acceptance: web dashboard mirrors tracked applications from the database, supports status updates, and exports application history to CSV.
 
 ### T-026: Phase 2 Milestone 3 — Follow-up nudges engine
-- Status: todo
+- Status: blocked
 - Priority: P1
 - Origin: confirmed
 - Depends on: T-025
+- Blocked: out of scope for v1.0.0. The web app was removed and only the Chrome extension ships (DECISIONS.md).
 - Files: docs/phase-2.md
 - Acceptance: scheduled job detects applications applied 8+ days ago with no response, surfaces nudges in dashboard and side panel, and provides a one-click drafted follow-up email (never auto-sent).
 
 ### T-027: Phase 2 Milestone 4 — Resume-to-JD tailoring suggestions (LLM)
-- Status: todo
+- Status: blocked
 - Priority: P2
 - Origin: confirmed
 - Depends on: T-024
+- Blocked: out of scope for v1.0.0. The web app was removed and only the Chrome extension ships (DECISIONS.md).
 - Files: docs/phase-2.md
 - Acceptance: explicit opt-in disclosure UI, server-side LLM call suggesting 2-3 reworded bullets using JD keywords, and user review/accept flow before updating stored resume.
 
@@ -239,17 +241,61 @@ Task format (this comment is ignored by the parser):
 - Acceptance: separate scraping/filling adapters for Workday, iCIMS, and SAP SuccessFactors matching existing Greenhouse/Lever pattern, never clicking Submit.
 
 ### T-029: Phase 2 Milestone 6 — Interview prep, offer comparison, rejection patterns, goals, multi-resume, .ics
-- Status: todo
+- Status: blocked
 - Priority: P2
 - Origin: confirmed
 - Depends on: T-025
+- Blocked: out of scope for v1.0.0. The web app was removed and only the Chrome extension ships (DECISIONS.md).
 - Files: docs/phase-2.md
 - Acceptance: auto-generated interview prep + .ics export on Interview status, rejection pattern detection by score band, side-by-side offer comparison, daily/weekly goals & streaks, and multi-resume profile scoring.
 
 ### T-030: Phase 2 Milestone 7 — Billing and subscription tier
-- Status: todo
+- Status: blocked
 - Priority: P3
 - Origin: confirmed
 - Depends on: T-027, T-029
+- Blocked: out of scope for v1.0.0. The web app was removed and only the Chrome extension ships (DECISIONS.md).
 - Files: docs/phase-2.md
 - Acceptance: paid tier gating Tier 2/3 features per DECISIONS.md, account deletion wiping all server-side data within stated window, and privacy disclosures live.
+
+### T-031: Refactor oversized panel and content modules
+- Status: todo
+- Priority: P2
+- Origin: confirmed
+- Depends on: none
+- Files: src/panel/panel.js (850 lines), src/panel/render.js, src/panel/panel-template.js, src/content/dom-fill.js
+- Acceptance: panel.js is split by responsibility (state, event wiring, scan, autofill, tracker) with no behaviour change, `npm test` passes 76/76, `npm run build` succeeds, and the stub-page check in T-009 still passes.
+
+### T-032: Choose a better extension-to-app linking design
+- Status: blocked
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-024
+- Blocked: out of scope for v1.0.0. There is no web app to link to (DECISIONS.md).
+- Files: docs/phase-2.md, .project-memory/DECISIONS.md, extension/link.html, src/link/link.js
+- Acceptance: the current flow (web app issues a code, the user pastes it into the extension) is compared with at least one alternative in docs/phase-2.md, the chosen design is recorded in DECISIONS.md, and the user approves it before implementation.
+
+### T-033: Link extension and web app with no extra steps
+- Status: blocked
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-032
+- Blocked: out of scope for v1.0.0. There is no web app to link to (DECISIONS.md).
+- Files: src/link/link.js, src/background/sync-client.js, src/background/service-worker.js, web/src/app/
+- Acceptance: a signed-in user clicks one button on the web app and the extension is linked and synced with no code pasting and no visit to Options. The manual code form appears only when the automatic link fails, and the flow is checked in Chrome with `dist/` loaded.
+
+### T-034: Reduce response time for scan, score, and autofill
+- Status: todo
+- Priority: P1
+- Origin: confirmed
+- Depends on: none
+- Files: src/panel/panel.js, src/content/dom-fill.js, src/background/service-worker.js, src/background/gemini-client.js
+- Acceptance: baseline and after timings for SCAN to score shown, and AUTOFILL click to fill complete, are recorded in PROGRESS.md on one stub page and one live job. Each timing improves on its baseline, and `npm test` passes.
+
+### T-035: Improve panel, options, and link page UI and UX
+- Status: todo
+- Priority: P2
+- Origin: confirmed
+- Depends on: T-009
+- Files: src/panel/panel-template.js, src/panel/render.js, extension/styles.css, src/options/
+- Acceptance: a UX review of the panel and Options page is recorded in PROGRESS.md, the top issues are fixed, and the T-009 stub-page check passes at 300 px panel width.

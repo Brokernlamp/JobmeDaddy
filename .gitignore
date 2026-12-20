@@ -5,3 +5,7 @@ dist/
 .next/
 .env
 .env*.local
+Videos/
+
+brag-output/
+release/

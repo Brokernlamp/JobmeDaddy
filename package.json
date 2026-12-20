@@ -1,12 +1,13 @@
 {
   "name": "jobmedaddy",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Personal Chrome extension: resume parsing, job scraping, match scoring, and autofill for job applications.",
+  "description": "Chrome extension: resume parsing, job match scoring, and autofill for job applications. You always press Submit.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "release": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "mammoth": "^1.13.1",

@@ -2,7 +2,6 @@ import { scoreMatch } from '../core/matching.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
 import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
-import { formatSyncStatus } from '../core/sync.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl } from '../core/outreach.js';
 import { getListingFilter, getProfile, saveListingFilter, saveProfile } from '../shared/storage.js';
@@ -338,20 +337,7 @@ export function createPanel() {
     }
   }
 
-  let isLinked = false;
   let lastPageContacts = [];
-
-  async function renderSyncStatus() {
-    try {
-      const { sync } = await send({ type: 'GET_SYNC_STATE' });
-      isLinked = Boolean(sync?.linked);
-      $('sync-status').textContent = formatSyncStatus(sync || { linked: false });
-      $('sync-action').textContent = isLinked ? 'Sync' : 'Link';
-    } catch {
-      $('sync-status').textContent = 'Not linked';
-      $('sync-action').textContent = 'Link';
-    }
-  }
 
   function renderQueryChips(queries = []) {
     const box = $('linkedin-queries');
@@ -551,7 +537,7 @@ export function createPanel() {
 
   async function open() {
     setOpen(true);
-    await Promise.all([refresh(), renderSyncStatus(), renderOutreachData()]);
+    await Promise.all([refresh(), renderOutreachData()]);
   }
 
   function close() {
@@ -780,26 +766,10 @@ export function createPanel() {
       btn.textContent = 'Generate & Search LinkedIn Posts';
     }
   });
-  $('sync-action').addEventListener('click', async () => {
-    if (!isLinked) {
-      send({ type: 'OPEN_LINK_PAGE' }).catch((error) => setError(error.message));
-      return;
-    }
-    $('sync-status').textContent = 'Syncing...';
-    try {
-      const { sync } = await send({ type: 'SYNC_NOW' });
-      isLinked = Boolean(sync?.linked);
-      $('sync-status').textContent = formatSyncStatus(sync || { linked: false });
-      await Promise.all([renderLearned(), renderTracking()]);
-    } catch (error) {
-      setError(error.message);
-    }
-  });
-
   // Keeps the review list and the tracker current when they change elsewhere, such as another tab.
   function onStorageChanged(changes, area) {
     if (area !== 'local') return;
-    if (!changes.learnedFields && !changes.applications && !changes.syncState && !changes.syncAuth && !changes.outreachLogs && !changes.marketFilters) return;
+    if (!changes.learnedFields && !changes.applications && !changes.outreachLogs && !changes.marketFilters) return;
     if (!host.isConnected) {
       chrome.storage.onChanged.removeListener(onStorageChanged);
       return;
@@ -808,7 +778,6 @@ export function createPanel() {
     const work = [];
     if (changes.learnedFields) work.push(renderLearned());
     if (changes.applications) work.push(renderTracking());
-    if (changes.syncState || changes.syncAuth) work.push(renderSyncStatus());
     if (changes.outreachLogs || changes.marketFilters) work.push(renderOutreachData());
     Promise.all(work).catch((error) => setError(error.message));
   }
@@ -832,10 +801,6 @@ export function createPanel() {
         label: result ? result.label : null,
       }),
     );
-    const { sync } = await send({ type: 'GET_SYNC_STATE' }).catch(() => ({ sync: null }));
-    if (sync?.linked) {
-      send({ type: 'SYNC_NOW' }).catch(() => {});
-    }
   }
 
   return {

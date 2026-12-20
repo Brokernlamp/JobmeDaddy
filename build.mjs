@@ -19,7 +19,6 @@ await build({
   entryPoints: {
     'service-worker': 'src/background/service-worker.js',
     options: 'src/options/options.js',
-    link: 'src/link/link.js',
   },
   outdir: DIST,
   format: 'esm',
@@ -30,7 +29,6 @@ await build({
   ...common,
   entryPoints: {
     content: 'src/content/index.js',
-    'web-bridge': 'src/content/web-bridge.js',
   },
   outdir: DIST,
   format: 'iife',

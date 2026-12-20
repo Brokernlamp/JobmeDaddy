@@ -11,27 +11,27 @@ JobMeDaddy is a personal Chrome extension (Manifest V3) for job applications. It
 - Frameworks: none detected
 - Package manager: npm
 - Manifests: package.json
-- Scripts: build, test
+- Scripts: build, test, release
 <!-- devkit:end stack -->
 
 ## Structure
 
 <!-- devkit:begin structure -->
+- `Videos/`
 - `brag-output/`
 - `design-system/`
-- `docs/`
 - `extension/`
+- `release/`
+- `scripts/`
 - `src/`
-- `supabase/`
 - `test/`
-- `web/`
 <!-- devkit:end structure -->
 
 ## Important files
 
 <!-- devkit:begin important-files -->
 - Entry points: none detected
-- Documentation: README.md, docs/phase-2.md
+- Documentation: README.md
 <!-- devkit:end important-files -->
 
 ## Conventions

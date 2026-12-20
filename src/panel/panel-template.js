@@ -131,18 +131,6 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
   padding-top: 8px;
   border-top: 1px solid #F1F5F9;
 }
-.sync-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--color-muted);
-  color: var(--color-muted-fg);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -435,8 +423,6 @@ export const PANEL_HTML = `
         <h1>JobMeDaddy</h1>
       </div>
       <div class="header-actions">
-        <span class="sync-pill"><span id="sync-status">Not linked</span></span>
-        <button class="link" type="button" id="sync-action">Link</button>
         <button class="icon" type="button" id="close" aria-label="Hide panel">&times;</button>
       </div>
     </div>

@@ -2,6 +2,11 @@
 
 Record significant decisions here, newest first. Each entry should say what was decided, why, and what it affects.
 
+### v1.0.0 ships only the Chrome extension; web app and sync removed
+- Decided: the Next.js web app (`web/`), Supabase migrations (`supabase/`), sync and link code, and `docs/phase-2.md` are removed. The product is the Chrome extension only. Users install it from a release zip built by `npm run release` (`scripts/package.mjs`) and attached to the GitHub release.
+- Why: user instruction "We only needs extension, no need of the webapp" and "We are only shipping chrome extension, user will download the release zip from github."
+- Affects: T-024 to T-030, T-032, and T-033 (marked blocked, out of scope). The `Phase 2` decisions below are kept as history only.
+
 ### Phase 2 stack, scope, LLM billing, and free/pro split
 - Decided:
   - Stack: Next.js (App Router, TypeScript) + Supabase (Auth with email/password & Google OAuth, Postgres, Storage).

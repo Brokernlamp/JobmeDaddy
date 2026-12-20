@@ -2,7 +2,6 @@ import { getProfile, getResumeFile } from '../shared/storage.js';
 import { getApplications } from '../shared/applications-store.js';
 import { getLearnedFields, markLearnedUsed } from '../shared/learned-store.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
-import { getPublicSyncInfo, linkWithCode, signOutExtension, syncNow } from './sync-client.js';
 import { generateColdEmail, generateLinkedInQueries } from './gemini-client.js';
 import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
 import { buildGmailComposeUrl } from '../core/outreach.js';
@@ -100,28 +99,6 @@ async function handle(message, sender) {
     return { ok: true };
   }
 
-  if (message.type === 'OPEN_LINK_PAGE') {
-    await chrome.tabs.create({ url: 'http://localhost:3000/dashboard' });
-    return { ok: true };
-  }
-
-  if (message.type === 'GET_SYNC_STATE') {
-    return { sync: await getPublicSyncInfo() };
-  }
-
-  if (message.type === 'LINK_EXTENSION') {
-    const sync = await linkWithCode({ webBaseUrl: message.webBaseUrl, code: message.code });
-    return { sync };
-  }
-
-  if (message.type === 'SYNC_NOW') {
-    return { sync: await syncNow() };
-  }
-
-  if (message.type === 'SIGN_OUT') {
-    return { sync: await signOutExtension({ everywhere: Boolean(message.everywhere) }) };
-  }
-
   if (message.type === 'OPEN_TAB') {
     await chrome.tabs.create({ url: message.url });
     return { ok: true };
@@ -162,10 +139,6 @@ async function handle(message, sender) {
 
   if (message.type === 'RECORD_OUTREACH') {
     const entry = await recordOutreach(message.entry || {});
-    const syncInfo = await getPublicSyncInfo();
-    if (syncInfo.linked) {
-      syncNow().catch(() => {});
-    }
     return { entry };
   }
 
@@ -241,21 +214,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   handle(message, sender).then(sendResponse, (error) => sendResponse({ error: error.message }));
   return true;
-});
-
-// Auto-sync in the background whenever local user data changes (debounced).
-let autoSyncTimer = null;
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local') return;
-  if (!changes.applications && !changes.learnedFields && !changes.outreachLogs && !changes.profile) return;
-  if (autoSyncTimer) clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(async () => {
-    autoSyncTimer = null;
-    const info = await getPublicSyncInfo().catch(() => null);
-    if (info?.linked && !info.syncing) {
-      syncNow().catch(() => {});
-    }
-  }, 2000);
 });
 
 // The toolbar icon shows or hides the panel on any page. Job hosts also get it automatically via the manifest.

@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "JobMeDaddy",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Parse your resume once, see how well you match a job, and autofill applications. You always press Submit.",
   "permissions": ["storage", "activeTab", "scripting"],
-  "host_permissions": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.linkedin.com/*", "https://mail.google.com/*", "https://generativelanguage.googleapis.com/*", "http://localhost:3000/*"],
+  "host_permissions": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.linkedin.com/*", "https://mail.google.com/*", "https://generativelanguage.googleapis.com/*"],
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"
@@ -16,11 +16,6 @@
     {
       "matches": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.linkedin.com/*"],
       "js": ["content.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": ["http://localhost:3000/*"],
-      "js": ["web-bridge.js"],
       "run_at": "document_idle"
     }
   ],
