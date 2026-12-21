@@ -34,6 +34,19 @@ test('finds a JobPosting nested inside @graph and skips invalid JSON blocks', ()
   assert.equal(job.description, 'Build dashboards.\n- 3+ years of SQL');
 });
 
+test('reads skill and qualification fields from JobPosting JSON-LD', () => {
+  const job = jobFromJsonLd([
+    JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Backend Engineer',
+      description: '<p>Build reliable APIs.</p>',
+      skills: ['Python', 'PostgreSQL', 'REST APIs'],
+      qualifications: 'Experience with AWS and Docker',
+    }),
+  ]);
+  assert.deepEqual(job.keySkills.sort(), ['AWS', 'Docker', 'PostgreSQL', 'Python', 'REST APIs']);
+});
+
 test('returns null when no JobPosting has a description', () => {
   assert.equal(jobFromJsonLd(['{"@type":"JobPosting","title":"x"}']), null);
 });

@@ -106,7 +106,12 @@ function scoreSkills(profile, job) {
   const profileIndex = profileSkillIndex(profile);
   const profileCategories = new Set([...profileIndex.values()].map((skill) => skill.category).filter(Boolean));
 
-  const required = extractSkills(job.requirements.join('\n'));
+  let required = extractSkills(job.requirements.join('\n'));
+  // Short or poorly marked pages (common on Indeed and Glassdoor) may put skills directly in
+  // the description instead of a recognizable requirements heading.
+  if (required.length === 0) {
+    required = extractSkills(job.description || '');
+  }
   // Site-listed skills keep their exact wording, so ones outside the catalog (e.g. "Software Design") can still match.
   for (const raw of job.keySkills || []) {
     const skill = canonicalSkill(raw);

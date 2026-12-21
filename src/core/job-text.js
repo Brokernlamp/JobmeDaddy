@@ -8,7 +8,7 @@ const HEADINGS = [
   },
   {
     key: 'requirements',
-    re: /^(minimum( qualifications)?|basic( qualifications)?|required( qualifications| skills)?|must[- ]haves?|what (you|we)(’|')?ll need|what you bring|qualifications|requirements|what we(’|')?re looking for|your (background|profile|skills)|who you are|you have|about you|what you('|’)ll need)\s*$/i,
+    re: /^(minimum( qualifications)?|basic( qualifications)?|required( qualifications| skills)?|must[- ]haves?|skills|key skills|core skills|technical skills|required skills|essential skills|what (you|we)(’|')?ll need|what you bring|qualifications|requirements|what we(’|')?re looking for|your (background|profile|skills)|who you are|you have|about you|what you('|’)ll need)\s*$/i,
   },
   {
     key: 'responsibilities',

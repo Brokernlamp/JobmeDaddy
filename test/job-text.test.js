@@ -40,6 +40,17 @@ test('without headings, lines that read like must-haves become requirements', ()
   assert.equal(job.yearsRequired, 3);
 });
 
+test('recognises Skills headings used by Indeed and Glassdoor', () => {
+  const job = parseJobText([
+    'Skills',
+    '- Essential: Python and SQL',
+    '- Preferred: React',
+  ].join('\n'));
+
+  assert.deepEqual(job.requirements, ['Essential: Python and SQL', 'Preferred: React']);
+  assert.deepEqual(job.niceToHave, []);
+});
+
 test('extractYearsRequired ignores numbers that are not about experience', () => {
   assert.equal(extractYearsRequired('We were founded 20 years ago.'), null);
   assert.equal(extractYearsRequired('Requires 2-4 years of experience'), 2);

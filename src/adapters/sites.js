@@ -1,5 +1,7 @@
 // Per-site scraping. Each adapter returns { title, company, description } from the live DOM.
 // Selectors are best guesses for each ATS and may need updates when the sites change.
+import { extractSkills } from '../core/skills.js';
+
 const text = (node) => (node ? node.innerText || node.textContent || '' : '').trim();
 
 export const greenhouse = {
@@ -31,6 +33,37 @@ export const lever = {
 // Search pages are not matched here; listings.js handles them.
 const firstLine = (node) => text(node).split('\n')[0].trim();
 
+function sectionAfterHeading(doc, patterns) {
+  const headings = doc.querySelectorAll(
+    'h1,h2,h3,h4,h5,h6,[role="heading"],[data-testid*="heading" i],[class*="heading" i]',
+  );
+  for (const heading of headings) {
+    if (!patterns.test(text(heading))) continue;
+    const sibling = heading.nextElementSibling;
+    if (sibling) {
+      const value = text(sibling);
+      if (value.length >= 20) return value;
+    }
+  }
+  return '';
+}
+
+function readKeySkills(doc) {
+  const explicit = [...doc.querySelectorAll(
+    '[data-test*="skill" i],[data-testid*="skill" i],[class*="skill" i],[class*="key-skill" i],[class*="chip" i],[class*="tag" i]',
+  )];
+  const values = explicit
+    .map(text)
+    .flatMap((value) => value.split(/[\n,;•|]+/))
+    .map((value) => value.replace(/^(?:essential|preferred|required|nice[- ]to[- ]have)\s*:?\s*/i, '').trim())
+    .filter((value) => value.length >= 2 && value.length <= 80);
+
+  const section = sectionAfterHeading(doc, /\b(skills|requirements|qualifications|what you(?:'|’)ll need)\b/i);
+  if (section) values.push(...extractSkills(section).map((skill) => skill.name));
+
+  return [...new Map(values.filter(Boolean).map((value) => [value.toLowerCase(), value])).values()].slice(0, 40);
+}
+
 export const naukri = {
   name: 'naukri',
   matches: (location) => /(^|\.)naukri\.com$/.test(location.hostname) && location.pathname.includes('job-listings'),
@@ -49,29 +82,55 @@ export const naukri = {
 export const glassdoor = {
   name: 'glassdoor',
   matches: (location) =>
-    /(^|\.)glassdoor\.[a-z.]+$/.test(location.hostname) && (/\/job-listing\//i.test(location.pathname) || /[?&]jl=/.test(location.search)),
+    /(^|\.)glassdoor\.[a-z.]+$/.test(location.hostname) &&
+    (/\/job-listing\//i.test(location.pathname) ||
+      /\/partner\/jobListing\.htm/i.test(location.pathname) ||
+      /(?:\/Job\/.*-JV_|[?&](?:jl|guid|jobid)=)/i.test(`${location.pathname}${location.search}`)),
   scrape(doc) {
+    const description = text(
+      doc.querySelector(
+        '[data-test="jobDescriptionContent"], [data-test="description"], [data-testid="jobDescription"], ' +
+        '[class*="JobDetails_jobDescription" i], [class*="jobDescriptionContent" i], [id*="JobDescription" i]',
+      ),
+    ) || sectionAfterHeading(doc, /\b(job description|description|about the role|role overview)\b/i);
     return {
-      title: text(doc.querySelector('[data-test="job-title"], [class*="JobDetails_jobTitle" i], h1')),
-      company: firstLine(doc.querySelector('[data-test="employerName"], [data-test="employer-name"], [class*="compactEmployerName" i]')),
-      description: text(doc.querySelector('[data-test="jobDescriptionContent"], [class*="JobDetails_jobDescription" i]')),
+      title: text(doc.querySelector(
+        '[data-test="job-title"], [data-test="jobTitle"], [data-testid="job-title"], [class*="JobDetails_jobTitle" i], h1',
+      )),
+      company: firstLine(doc.querySelector(
+        '[data-test="employerName"], [data-test="employer-name"], ' +
+        '[class*="compactEmployerName" i], [class*="EmployerProfile_employerName" i]',
+      )),
+      description,
+      keySkills: readKeySkills(doc),
     };
   },
 };
 
 export const indeed = {
   name: 'indeed',
-  // /viewjob (and /m/viewjob) is the full posting. Search pages, including the split-view preview, are listings.
-  matches: (location) => /(^|\.)indeed\.com$/.test(location.hostname) && location.pathname.includes('viewjob'),
+  // Country-specific Indeed domains and both viewjob and /jobs/view detail URLs are supported.
+  matches: (location) =>
+    /(^|\.)indeed\.[a-z.]+$/.test(location.hostname) &&
+    (/\/(?:viewjob|jobs\/view|job)\//i.test(location.pathname) || /[?&]jk=/i.test(location.search)),
   scrape(doc) {
+    const detail = doc.querySelector('[aria-label="Job Post Details"], [role="region"][aria-label*="Job" i]');
+    const description = text(
+      doc.querySelector('#jobDescriptionText, [data-testid="jobsDescriptionText"], [data-testid="jobDescriptionText"]'),
+    ) ||
+      sectionAfterHeading(doc, /\b(full job description|job description|description)\b/i) ||
+      text(doc.querySelector('[data-testid="vj-job-description-heading"]')?.parentElement);
     return {
-      title: firstLine(doc.querySelector('[data-testid="vj-job-title"], .jobsearch-JobInfoHeader-title, h1')),
-      company: firstLine(doc.querySelector('[data-testid="inlineHeader-companyName"], [data-company-name]')),
-      // Indeed's current layout has no #jobDescriptionText. The description sits in the parent of the "Job Description" heading.
-      description: text(
-        doc.querySelector('#jobDescriptionText, [data-testid="jobsDescriptionText"]') ||
-          doc.querySelector('[data-testid="vj-job-description-heading"]')?.parentElement,
+      title: firstLine(
+        detail?.querySelector('h5, [data-testid="jobTitle"], [data-testid="vjs-jobtitle"]') ||
+        doc.querySelector('[data-testid="vj-job-title"], [data-testid="jobTitle"], [data-testid="vjs-jobtitle"], .jobsearch-JobInfoHeader-title, h1'),
       ),
+      company: firstLine(
+        detail?.querySelector('a[href*="/cmp/"], [data-testid="inlineHeader-companyName"]') ||
+        doc.querySelector('[data-testid="inlineHeader-companyName"], [data-testid="company-name"], [data-company-name], a[href*="/cmp/"]'),
+      ),
+      description,
+      keySkills: readKeySkills(doc),
     };
   },
 };

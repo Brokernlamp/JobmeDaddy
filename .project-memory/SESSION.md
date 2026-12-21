@@ -5,13 +5,26 @@ Latest session handoff. The summary is set with `devkit-ai memory update --summa
 ## Summary
 
 <!-- devkit:begin session-summary -->
-Released v1.0.2 zip with score-style fix; live checks still pending
+Fixed duplicate Glassdoor badge bars by keeping only outermost listing card nodes; 107 tests pass and release zip v1.0.2 is rebuilt.
 <!-- devkit:end session-summary -->
 
 ## Changed files
 
 <!-- devkit:begin changed-files -->
-No uncommitted changes outside DevKit files.
+- `extension/manifest.json`
+- `src/adapters/generic.js`
+- `src/adapters/index.js`
+- `src/adapters/listings.js`
+- `src/adapters/sites.js`
+- `src/content/index.js`
+- `src/core/job-text.js`
+- `src/core/matching.js`
+- `test/application-form.test.js`
+- `test/generic.test.js`
+- `test/job-text.test.js`
+- `test/listing-rank.test.js`
+- `.github/`
+- `brag-output-2026-12-21-124857/`
 <!-- devkit:end changed-files -->
 
 ## Current work

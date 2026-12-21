@@ -12,9 +12,9 @@ import { collectPageContacts, scrollAndCollectContacts, startOutreachWatch } fro
 
 // Job hosts that get the panel on load. Greenhouse and Lever always open it. Naukri, Indeed and Glassdoor open it only on a single posting, not on search results.
 // Every other https page stays quiet until it shows a job application form (looksLikeApplicationPage).
-const KNOWN_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|naukri\.com|indeed\.com|glassdoor\.[a-z.]+|linkedin\.com)$/;
+const KNOWN_HOSTS = /(^|\.)(greenhouse\.io|lever\.co|naukri\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+|linkedin\.com)$/;
 const AUTO_OPEN_HOSTS = /(^|\.)(greenhouse\.io|lever\.co)$/;
-const DETAIL_OPEN_HOSTS = /(^|\.)(naukri\.com|indeed\.com|glassdoor\.[a-z.]+)$/;
+const DETAIL_OPEN_HOSTS = /(^|\.)(naukri\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+)$/;
 const MIN_DETAIL_TEXT = 200;
 
 function shouldAutoOpen() {

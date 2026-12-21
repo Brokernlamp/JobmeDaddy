@@ -1,5 +1,6 @@
 // Generic job extraction: JSON-LD JobPosting first (most job boards publish it), then page headings.
 // The pure functions below run under Node tests; the DOM wrapper is used by the content script.
+import { extractSkills } from '../core/skills.js';
 
 const ENTITIES = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
 
@@ -46,6 +47,39 @@ function formatSalary(baseSalary) {
   return single ? `${single}${unit}` : '';
 }
 
+function jsonLdKeySkills(node) {
+  const skillParts = [];
+  for (const value of [node.skills]) {
+    if (typeof value === 'string') skillParts.push(value);
+    else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === 'string') skillParts.push(item);
+        else if (item && typeof item === 'object') skillParts.push(String(item.name || item.value || '').trim());
+      }
+    } else if (value && typeof value === 'object') {
+      skillParts.push(String(value.name || value.value || '').trim());
+    }
+  }
+
+  const skillText = htmlToText(skillParts.filter(Boolean).join('\n'));
+  const qualificationText = htmlToText(
+    typeof node.qualifications === 'string'
+      ? node.qualifications
+      : Array.isArray(node.qualifications)
+        ? node.qualifications.map((item) => typeof item === 'string' ? item : String(item?.name || item?.value || '')).join('\n')
+        : String(node.qualifications?.name || node.qualifications?.value || ''),
+  );
+  const skills = extractSkills(`${skillText}\n${qualificationText}`);
+  const raw = skillText
+    .split(/[\n,;•|]+/)
+    .map((item) => item.replace(/^(?:essential|preferred|required|nice[- ]to[- ]have)\s*:?\s*/i, '').trim())
+    .filter((item) => item && item.length <= 80);
+
+  return [...new Map(
+    [...skills.map((skill) => [skill.name, skill.name]), ...raw.map((skill) => [skill, skill])],
+  ).values()];
+}
+
 function findJobPosting(node) {
   if (!node || typeof node !== 'object') return null;
   if (Array.isArray(node)) {
@@ -63,6 +97,7 @@ function findJobPosting(node) {
       company: String(org.name || '').trim(),
       description: htmlToText(node.description),
       salary: formatSalary(node.baseSalary),
+      keySkills: jsonLdKeySkills(node),
     };
   }
   return findJobPosting(node['@graph']);

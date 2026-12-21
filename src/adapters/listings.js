@@ -33,25 +33,58 @@ const SITES = [
   },
   {
     name: 'indeed',
-    matches: (location) => /(^|\.)indeed\.com$/.test(location.hostname),
+    matches: (location) => /(^|\.)indeed\.[a-z.]+$/.test(location.hostname),
     // Each result is one <li> or table cell. Several anchors can point to the same card, so the cards are de-duplicated.
     cardNodes: (doc) => {
-      const nodes = [...doc.querySelectorAll('a[data-jk]')]
-        .map((anchor) => anchor.closest('li, td.resultContent, .job_seen_beacon'))
+      const nodes = [
+        ...doc.querySelectorAll('a[data-jk], a[href*="/viewjob"], a[href*="/rc/clk"], a[href*="/jobs/view/"]'),
+      ]
+        .map((anchor) => anchor.closest('li, td.resultContent, .job_seen_beacon, [class*="jobCard" i], [class*="card" i]'))
         .filter(Boolean);
       return [...new Set(nodes)];
     },
     read(node) {
-      const anchor = node.querySelector('a[data-jk]');
+      const anchor = node.querySelector('a[data-jk], a[href*="/viewjob"], a[href*="/rc/clk"], a[href*="/jobs/view/"]');
       return {
         key: anchor?.dataset.jk || '',
         url: anchor?.href || '',
-        title: firstLine(node.querySelector('h2.jobTitle, h2 a, h3.jobTitle')),
-        company: firstLine(node.querySelector('[data-testid="company-name"], .companyName')),
+        title: firstLine(node.querySelector('h2.jobTitle, h2 a, h3.jobTitle, h2, [data-testid="jobTitle"], [id^="jobTitle"]')),
+        company: firstLine(node.querySelector('[data-testid="company-name"], [data-testid="inlineHeader-companyName"], [data-company-name], .companyName')),
         experience: '',
-        salary: firstLine(node.querySelector('[data-testid="attribute_snippet_testid"], .salary-snippet-container')),
-        location: firstLine(node.querySelector('[data-testid="text-location"], .companyLocation')),
-        snippet: text(node.querySelector('.job-snippet, [data-testid="jobsnippet_footer"]')),
+        salary: firstLine(node.querySelector('[data-testid="attribute_snippet_testid"], [data-testid*="salary" i], [class*="salary-snippet" i], .salary-snippet-container')),
+        location: firstLine(node.querySelector('[data-testid="text-location"], [data-testid="location"], .companyLocation')),
+        snippet: text(node.querySelector('.job-snippet, [data-testid="jobDescriptionSnippet"], [data-testid="jobsnippet_footer"]')) || text(node),
+        tags: [],
+      };
+    },
+  },
+  {
+    name: 'glassdoor',
+    matches: (location) => /(^|\.)glassdoor\.[a-z.]+$/.test(location.hostname),
+    cardNodes: (doc) => {
+      const listItems = [...doc.querySelectorAll('li')].filter((node) =>
+        text(node).length >= 30 &&
+        node.querySelector('a[href*="/job-listing"], a[href*="/partner/jobListing"]'),
+      );
+      if (listItems.length) return [...new Set(listItems)];
+      const nodes = [
+        ...doc.querySelectorAll(
+          '[data-test="jobListing"], [data-test*="job-listing" i], [class*="JobCard" i], [class*="job-card" i], [class*="jobCard" i]',
+        ),
+      ].filter((node) => text(node).length >= 30);
+      return [...new Set(nodes)];
+    },
+    read(node, index) {
+      const anchor = node.querySelector('a[href]');
+      return {
+        key: node.getAttribute('data-job-id') || anchor?.href || `glassdoor-${index}`,
+        url: anchor?.href || '',
+        title: firstLine(node.querySelector('[data-test="job-title"], [data-test="jobTitle"], h2, h3, a[href]')),
+        company: firstLine(node.querySelector('[data-test="employer-name"], [data-test="employerName"], [class*="EmployerProfile" i], [class*="employer" i]')),
+        experience: '',
+        salary: firstLine(node.querySelector('[data-test*="salary" i], [class*="salary" i]')),
+        location: firstLine(node.querySelector('[data-test*="location" i], [class*="location" i]')),
+        snippet: text(node.querySelector('[data-test*="description" i], [class*="jobDescription" i], [class*="description" i]')) || text(node),
         tags: [],
       };
     },
@@ -107,6 +140,18 @@ const SITES = [
   },
 ];
 
+/** Removes nested matches so one job card receives only one badge bar. */
+export function outermostListingNodes(nodes) {
+  const unique = [...new Set(nodes)];
+  return unique.filter((node) =>
+    !unique.some((other) =>
+      other !== node &&
+      typeof other.contains === 'function' &&
+      other.contains(node),
+    ),
+  );
+}
+
 // Saved inline styles per parent, so restoring the page order is exact.
 const saved = new Map();
 // Saved display value per hidden card.
@@ -116,7 +161,7 @@ const hiddenCards = new Map();
 function findResults(location, doc) {
   const site = SITES.find((candidate) => candidate.matches(location));
   if (!site) return null;
-  const nodes = site.cardNodes(doc);
+  const nodes = outermostListingNodes(site.cardNodes(doc));
   if (nodes.length === 0) return null;
   return { site, nodes };
 }

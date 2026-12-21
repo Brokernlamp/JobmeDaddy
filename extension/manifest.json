@@ -4,7 +4,7 @@
   "version": "1.0.2",
   "description": "Parse your resume once, see how well you match a job, and autofill applications. You always press Submit.",
   "permissions": ["storage", "activeTab", "scripting"],
-  "host_permissions": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.linkedin.com/*", "https://mail.google.com/*", "https://generativelanguage.googleapis.com/*"],
+  "host_permissions": ["https://*.greenhouse.io/*", "https://*.lever.co/*", "https://*.naukri.com/*", "https://*.indeed.com/*", "https://*.indeed.co.in/*", "https://*.indeed.co.uk/*", "https://*.indeed.ca/*", "https://*.glassdoor.com/*", "https://*.glassdoor.co.in/*", "https://*.glassdoor.co.uk/*", "https://*.glassdoor.ca/*", "https://*.glassdoor.com.au/*", "https://*.linkedin.com/*", "https://mail.google.com/*", "https://generativelanguage.googleapis.com/*"],
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"

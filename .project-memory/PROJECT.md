@@ -17,6 +17,7 @@ JobMeDaddy is a Chrome extension (Manifest V3) for job applications. It parses y
 ## Structure
 
 <!-- devkit:begin structure -->
+- `brag-output-2026-12-21-124857/`
 - `extension/`
 - `release/`
 - `scripts/`

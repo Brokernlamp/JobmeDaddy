@@ -15,12 +15,12 @@ In progress or blocked:
 
 <!-- devkit:begin git-snapshot -->
 - Branch: phase-2
-- Latest commit: a557ba1
-- Uncommitted changes: 0
+- Latest commit: bd47164
+- Uncommitted changes: 14
 - Recent commits:
+  - bd47164 docs: update project memory for v1.0.2
   - a557ba1 chore: release v1.0.2
   - c1f2f3b Add Glassdoor scoring, form auto-detect, outreach and memory drop
   - 30a033b fix(panel): restore match score colors and styles
   - f05369c chore: release v1.0.1
-  - b691e54 fix: keep the panel open on Naukri pages with a chat widget
 <!-- devkit:end git-snapshot -->

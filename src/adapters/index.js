@@ -2,6 +2,7 @@ import { glassdoor, greenhouse, lever, naukri, indeed } from './sites.js';
 import { scrapeGenericDom, readJobJsonLd } from './generic.js';
 import { isListingPage } from './listings.js';
 import { parseJobText } from '../core/job-text.js';
+import { extractSkills } from '../core/skills.js';
 
 const ADAPTERS = [greenhouse, lever, naukri, indeed, glassdoor];
 
@@ -21,16 +22,23 @@ export function scrapeJob(location, doc) {
   }
 
   const structured = readJobJsonLd(doc);
-  const parsed = parseJobText(raw.description);
+  const description = raw.description || structured?.description || '';
+  const parsed = parseJobText(description);
   // Site-listed skills (e.g. Naukri Key Skills) are requirements even when the description text does not repeat them.
-  const keySkills = raw.keySkills || [];
+  const keySkills = [...new Map(
+    [
+      ...(raw.keySkills || []),
+      ...(structured?.keySkills || []),
+      ...extractSkills(description).map((skill) => skill.name),
+    ].filter(Boolean).map((skill) => [String(skill).trim().toLowerCase(), String(skill).trim()]),
+  ).values()];
   return {
     kind: 'job',
     url: location.href,
     source,
     title: raw.title || structured?.title || '',
     company: raw.company || structured?.company || '',
-    pageText: raw.description || '',
+    pageText: description,
     ...parsed,
     requirements: [...parsed.requirements, ...keySkills],
     keySkills,

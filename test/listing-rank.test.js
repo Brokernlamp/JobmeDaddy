@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { experienceYears, rankOrder, scoreCard } from '../src/core/listing-rank.js';
+import { outermostListingNodes } from '../src/adapters/listings.js';
 
 const profile = (skills) => ({
   skills,
@@ -28,6 +29,13 @@ test('rankOrder puts the highest score first, unscored cards last, and keeps pag
 
 test('scoreCard returns null for an empty card instead of a misleading zero', () => {
   assert.equal(scoreCard(profile(['Python']), { title: '', snippet: '', tags: [] }), null);
+});
+
+test('nested listing matches keep only the outermost card node', () => {
+  const inner = { contains: () => false };
+  const outer = { contains: (node) => node === inner };
+  assert.deepEqual(outermostListingNodes([inner, outer]), [outer]);
+  assert.deepEqual(outermostListingNodes([outer, inner, outer]), [outer]);
 });
 
 test('a card whose tags match the resume gets a score, and a card with unrelated tags does not', () => {
