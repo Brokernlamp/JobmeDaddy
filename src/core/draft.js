@@ -5,7 +5,7 @@ export function draftWhyUs({ companyName, jobTitle, profile }) {
   const title = (jobTitle || '').trim();
   const role = title ? `the ${title} position` : 'this role';
   const topSkills = (profile.detectedSkills || []).slice(0, 3);
-  const latest = (profile.experience || [])[0];
+  const latest = (Array.isArray(profile.experience) ? profile.experience : [])[0];
   const years = profile.yearsOfExperience;
 
   const parts = [];

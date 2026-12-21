@@ -51,3 +51,53 @@ test('profileValue returns the first job and school for company, title and schoo
   assert.equal(profileValue(profile, 'school'), 'UCL');
   assert.equal(profileValue(profile, 'website'), '');
 });
+
+test('maps education, experience and skills questions without guessing', () => {
+  assert.deepEqual(classifyField({ label: 'Highest level of education', type: 'select-one', tag: 'select' }), { kind: 'profile', key: 'degree' });
+  assert.deepEqual(classifyField({ label: 'Years of experience', type: 'text', tag: 'input' }), { kind: 'profile', key: 'yearsExperience' });
+  assert.deepEqual(classifyField({ label: 'Technical skills', type: 'text', tag: 'input' }), { kind: 'profile', key: 'skills' });
+  assert.deepEqual(classifyField({ label: 'Previous company', type: 'text', tag: 'input' }), { kind: 'profile', key: 'previousCompany' });
+});
+
+test('profileValue returns the requested repeated experience and education record', () => {
+  const profile = {
+    contact: {},
+    experience: [
+      { title: 'Engineer', company: 'First Co' },
+      { title: 'Developer', company: 'Second Co' },
+    ],
+    education: [
+      { school: 'One University', degree: 'BSc', field: 'Computer Science', graduationYear: '2018' },
+      { school: 'Two University', degree: 'MSc', field: 'Data Science', graduationYear: '2021' },
+    ],
+  };
+  assert.equal(profileValue(profile, 'company', 1), 'Second Co');
+  assert.equal(profileValue(profile, 'title', 1), 'Developer');
+  assert.equal(profileValue(profile, 'school', 1), 'Two University');
+  assert.equal(profileValue(profile, 'graduationYear', 1), '2021');
+  assert.equal(profileValue(profile, 'previousCompany', 0), '');
+});
+
+test('profileValue does not crash for partial or legacy profiles', () => {
+  assert.equal(profileValue({}, 'fullName'), '');
+  assert.equal(profileValue({ experience: null, education: null, skills: null }, 'company'), '');
+  assert.equal(profileValue({ skills: ['JavaScript'], detectedSkills: null }, 'skills'), 'JavaScript');
+});
+
+test('maps address details from existing optional profile fields without fabricating values', () => {
+  assert.deepEqual(classifyField({ label: 'Street Address', tag: 'input' }), { kind: 'profile', key: 'address' });
+  assert.deepEqual(classifyField({ label: 'ZIP / Postal Code', tag: 'input' }), { kind: 'profile', key: 'postalCode' });
+  assert.deepEqual(classifyField({ label: 'State / Province', tag: 'select' }), { kind: 'profile', key: 'state' });
+  assert.deepEqual(classifyField({ label: 'Country', tag: 'select' }), { kind: 'profile', key: 'country' });
+  assert.equal(profileValue({ contact: { address: '1 Main Street', postalCode: '411001', state: 'Maharashtra', country: 'India' } }, 'country'), 'India');
+  assert.equal(profileValue(null, 'location'), '');
+});
+
+test('never fills legal agreements or terms checkboxes', () => {
+  assert.deepEqual(classifyField({ label: 'I agree with the terms and conditions', type: 'checkbox', tag: 'input' }), { kind: 'skip', reason: 'legal agreement' });
+  assert.deepEqual(classifyField({ label: 'Privacy policy acknowledgement', type: 'checkbox', tag: 'input' }), { kind: 'skip', reason: 'legal agreement' });
+});
+
+test('never fills hidden trap fields', () => {
+  assert.deepEqual(classifyField({ label: '', name: 'honey-pot', type: 'text', tag: 'input' }), { kind: 'skip', reason: 'hidden trap field' });
+});

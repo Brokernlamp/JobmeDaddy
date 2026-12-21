@@ -40,12 +40,30 @@ function sectionAfterHeading(doc, patterns) {
   for (const heading of headings) {
     if (!patterns.test(text(heading))) continue;
     const sibling = heading.nextElementSibling;
-    if (sibling) {
-      const value = text(sibling);
-      if (value.length >= 20) return value;
+    if (!sibling) continue;
+    const parts = [];
+    let current = sibling;
+    for (let index = 0; current && index < 20; index += 1, current = current.nextElementSibling) {
+      const tag = String(current.tagName || '').toLowerCase();
+      if (tag.match(/^h[1-6]$/) || current.getAttribute?.('role') === 'heading') break;
+      const value = text(current);
+      if (value) parts.push(value);
     }
+    const value = parts.join('\n').trim();
+    if (value.length >= 20) return value;
   }
   return '';
+}
+
+function hasHeading(doc, patterns) {
+  if (!doc?.querySelectorAll) return false;
+  const headings = doc.querySelectorAll(
+    'h1,h2,h3,h4,h5,h6,[role="heading"],[data-testid*="heading" i],[class*="heading" i]',
+  );
+  for (const heading of headings) {
+    if (patterns.test(text(heading))) return true;
+  }
+  return false;
 }
 
 function readKeySkills(doc) {
@@ -81,11 +99,12 @@ export const naukri = {
 // Glassdoor's class names are hashed, so the data-test attributes come first. A split view on a search page (?jl=<id>) shows one posting.
 export const glassdoor = {
   name: 'glassdoor',
-  matches: (location) =>
+  matches: (location, doc) =>
     /(^|\.)glassdoor\.[a-z.]+$/.test(location.hostname) &&
     (/\/job-listing\//i.test(location.pathname) ||
       /\/partner\/jobListing\.htm/i.test(location.pathname) ||
-      /(?:\/Job\/.*-JV_|[?&](?:jl|guid|jobid)=)/i.test(`${location.pathname}${location.search}`)),
+      /(?:\/Job\/.*-JV_|[?&](?:jl|guid|jobid)=)/i.test(`${location.pathname}${location.search}`) ||
+      hasHeading(doc, /\bjob description\b/i)),
   scrape(doc) {
     const description = text(
       doc.querySelector(
@@ -99,7 +118,8 @@ export const glassdoor = {
       )),
       company: firstLine(doc.querySelector(
         '[data-test="employerName"], [data-test="employer-name"], ' +
-        '[class*="compactEmployerName" i], [class*="EmployerProfile_employerName" i]',
+        '[class*="compactEmployerName" i], [class*="EmployerProfile_employerName" i], ' +
+        'a[href*="/Overview/"] h4, h4',
       )),
       description,
       keySkills: readKeySkills(doc),
@@ -110,9 +130,12 @@ export const glassdoor = {
 export const indeed = {
   name: 'indeed',
   // Country-specific Indeed domains and both viewjob and /jobs/view detail URLs are supported.
-  matches: (location) =>
+  matches: (location, doc) =>
     /(^|\.)indeed\.[a-z.]+$/.test(location.hostname) &&
-    (/\/(?:viewjob|jobs\/view|job)\//i.test(location.pathname) || /[?&]jk=/i.test(location.search)),
+    (/\/(?:viewjob|jobs\/view|job)\//i.test(location.pathname) ||
+      /[?&]jk=/i.test(location.search) ||
+      (/[?&]vjk=/i.test(location.search) &&
+        !!doc?.querySelector('[aria-label="Job Post Details"], [role="region"][aria-label*="Job" i], [data-testid="jobsearch-JobInfoHeader-title"]'))),
   scrape(doc) {
     const detail = doc.querySelector('[aria-label="Job Post Details"], [role="region"][aria-label*="Job" i]');
     const description = text(

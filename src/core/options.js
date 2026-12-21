@@ -11,7 +11,9 @@ export function normalizeOption(text) {
 
 /** Placeholder options such as "Select..." are never a real answer. */
 export function isPlaceholderOption(option) {
-  return option.value === '' || PLACEHOLDER_RE.test(normalizeOption(option.text));
+  if (!option) return true;
+  const value = typeof option.value === 'string' ? option.value : String(option.value || '');
+  return value === '' || PLACEHOLDER_RE.test(normalizeOption(option.text));
 }
 
 /**
@@ -23,10 +25,46 @@ export function isPlaceholderOption(option) {
  */
 export function matchOption(options, wanted) {
   const want = normalizeOption(wanted);
-  if (!want) return -1;
+  if (!want || !Array.isArray(options)) return -1;
 
   const usable = options
-    .map((option, index) => ({ index, text: normalizeOption(option.text), value: normalizeOption(option.value) }))
+    .map((option, index) => {
+      if (option === null || option === undefined) return null;
+      if (typeof option === 'string') {
+        return {
+          index,
+          text: normalizeOption(option),
+          value: '',
+        };
+      }
+      if (typeof option !== 'object') {
+        return {
+          index,
+          text: normalizeOption(option),
+          value: '',
+        };
+      }
+      const rawText =
+        typeof option.text === 'string'
+          ? option.text
+          : typeof option.textContent === 'string'
+            ? option.textContent
+            : '';
+      const rawValue =
+        typeof option.value === 'string'
+          ? option.value
+          : typeof option.value === 'number'
+            ? String(option.value)
+            : typeof option.getAttribute === 'function'
+              ? option.getAttribute('value') || option.getAttribute('data-value') || ''
+              : '';
+      return {
+        index,
+        text: normalizeOption(rawText),
+        value: normalizeOption(rawValue),
+      };
+    })
+    .filter(Boolean)
     .filter((option) => option.text || option.value);
 
   const exact = usable.find((option) => option.text === want || (option.value && option.value === want));
@@ -37,7 +75,20 @@ export function matchOption(options, wanted) {
   for (const option of usable) {
     if (!option.text) continue;
     const shorter = Math.min(option.text.length, want.length);
-    const contains = option.text.includes(want) || want.includes(option.text);
+    const containsAtBoundary = (longer, shorterText) => {
+      let from = 0;
+      while ((from = longer.indexOf(shorterText, from)) >= 0) {
+        const before = from === 0 ? ' ' : longer[from - 1];
+        const afterIndex = from + shorterText.length;
+        const after = afterIndex >= longer.length ? ' ' : longer[afterIndex];
+        if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+        from += 1;
+      }
+      return false;
+    };
+    const contains =
+      containsAtBoundary(option.text, want) ||
+      containsAtBoundary(want, option.text);
     if (!contains || shorter < 3) continue;
     const ratio = shorter / Math.max(option.text.length, want.length);
     if (ratio > bestRatio) {

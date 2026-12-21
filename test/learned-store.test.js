@@ -37,3 +37,36 @@ test('concurrent captures on one page are all kept', async () => {
   const stored = await getLearnedFields();
   assert.deepEqual(stored.map((entry) => entry.label).sort(), ['LinkedIn URL', 'Portfolio', 'Why this company']);
 });
+
+test('cross-frame captures route through the background runtime instead of direct storage', async () => {
+  let received = null;
+  globalThis.document = {};
+  globalThis.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        received = message;
+        return { entry: { id: 'learned-1', value: message.value } };
+      },
+    },
+  };
+  const { recordLearnedValue } = await import('../src/shared/learned-store.js');
+  const entry = await recordLearnedValue({
+    fingerprint: { labelKey: 'country', nameKey: 'country', contextKey: '', kind: 'text' },
+    value: 'India',
+    label: 'Country',
+    site: 'smartapply.indeed.com',
+  });
+  assert.equal(received.type, 'RECORD_LEARNED_FIELD');
+  assert.equal(received.value, 'India');
+  assert.equal(entry.id, 'learned-1');
+  delete globalThis.document;
+  delete globalThis.chrome;
+});
+
+test('markLearnedUsed tolerates an undefined or empty id list', async () => {
+  globalThis.chrome = {};
+  const { markLearnedUsed } = await import('../src/shared/learned-store.js');
+  await assert.doesNotReject(markLearnedUsed(undefined));
+  await assert.doesNotReject(markLearnedUsed([]));
+  delete globalThis.chrome;
+});

@@ -61,7 +61,7 @@ function seniorityLevel(title) {
 }
 
 function resumeSeniority(profile) {
-  const levels = (profile.experience || [])
+  const levels = (Array.isArray(profile.experience) ? profile.experience : [])
     .map((entry) => seniorityLevel(entry.title))
     .filter((level) => level !== null);
   return levels.length === 0 ? null : Math.max(...levels);
@@ -84,7 +84,7 @@ function profileSkillIndex(profile) {
     if (!skill || !skill.key) return;
     index.set(skill.key, skill);
   };
-  for (const raw of profile.skills || []) add(canonicalSkill(raw));
+  for (const raw of Array.isArray(profile.skills) ? profile.skills : []) add(canonicalSkill(raw));
   for (const raw of profile.detectedSkills || []) add(canonicalSkill(raw));
   return index;
 }
@@ -187,7 +187,9 @@ function scoreExperience(profile, job) {
 function scoreTitle(profile, job) {
   const jobTokens = [...new Set(titleTokens(job.title))];
   if (jobTokens.length === 0) return { score: null, overlap: [] };
-  const resumeTokens = new Set(titleTokens((profile.experience || []).map((entry) => entry.title).join(' ')));
+  const resumeTokens = new Set(titleTokens(
+    (Array.isArray(profile.experience) ? profile.experience : []).map((entry) => entry.title).join(' '),
+  ));
   const overlap = jobTokens.filter((token) => resumeTokens.has(token));
   return { score: overlap.length / jobTokens.length, overlap };
 }

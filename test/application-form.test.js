@@ -10,6 +10,10 @@ test('isApplicationPage accepts a job URL with enough fields', () => {
   assert.equal(isApplicationPage({ ...base, url: 'https://jobs.acme.com/openings/123/apply' }), true);
 });
 
+test('isApplicationPage accepts an explicit apply URL with one real field', () => {
+  assert.equal(isApplicationPage({ ...base, url: 'https://careers.acme.com/job/123/apply/email', fieldCount: 1 }), true);
+});
+
 test('isApplicationPage accepts a resume upload or JobPosting JSON-LD without a job URL', () => {
   assert.equal(isApplicationPage({ ...base, hasResumeField: true }), true);
   assert.equal(isApplicationPage({ ...base, hasJobPostingJsonLd: true }), true);
@@ -21,7 +25,7 @@ test('isApplicationPage ignores a generic form on a non-job page', () => {
 
 test('isApplicationPage rejects login pages and pages with too few fields', () => {
   assert.equal(isApplicationPage({ ...base, url: 'https://jobs.acme.com/apply', hasPassword: true }), false);
-  assert.equal(isApplicationPage({ ...base, url: 'https://jobs.acme.com/apply', fieldCount: 2 }), false);
+  assert.equal(isApplicationPage({ ...base, url: 'https://jobs.acme.com/blog', fieldCount: 0 }), false);
 });
 
 test('glassdoor adapter matches a single posting only', () => {
@@ -38,6 +42,28 @@ test('indeed adapter supports detail URLs across country domains', () => {
   assert.equal(indeed.matches(new URL('https://in.indeed.com/jobs/view/backend-engineer-123')), true);
   assert.equal(indeed.matches(new URL('https://www.indeed.co.uk/job/backend-engineer-123')), true);
   assert.equal(indeed.matches(new URL('https://www.indeed.com/jobs?q=software+engineer')), false);
+});
+
+test('Indeed split-view search URL is detected only when the detail region is present', () => {
+  const splitViewUrl = new URL('https://www.indeed.com/jobs?q=software+engineer&l=Remote&vjk=ddcf4f383c18ffd6');
+  const region = { innerText: 'Job Post Details', textContent: 'Job Post Details' };
+  const doc = {
+    querySelector: (selector) => selector.includes('Job Post Details') ? region : null,
+  };
+  assert.equal(indeed.matches(splitViewUrl, doc), true);
+  assert.equal(indeed.matches(splitViewUrl, { querySelector: () => null }), false);
+});
+
+test('Glassdoor split-view search URL is detected from the Job Description heading', () => {
+  const splitViewUrl = new URL('https://www.glassdoor.co.in/Job/software-engineer-jobs-SRCH_KO0,17.htm');
+  const headings = [
+    { innerText: 'Software Engineer', textContent: 'Software Engineer' },
+    { innerText: 'Job Description', textContent: 'Job Description' },
+  ];
+  const doc = {
+    querySelectorAll: (selector) => selector.startsWith('h1,h2') ? headings : [],
+  };
+  assert.equal(glassdoor.matches(splitViewUrl, doc), true);
 });
 
 test('Indeed detail fixtures return title, company and catalog skills', () => {

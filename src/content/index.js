@@ -4,7 +4,7 @@ import { badgePage, isListingPage, rankPage, restoreOrder } from '../adapters/li
 import { isFilterActive } from '../core/listing-filter.js';
 import { createPanel } from '../panel/panel.js';
 import { startApplyWatch } from './apply-watch.js';
-import { autofillDocument } from './dom-fill.js';
+import { autofillDocument, scanAutofillTodo } from './dom-fill.js';
 import { startLearning } from './learn.js';
 import { startMemoryDrop } from './memory-drop.js';
 import { startNaukriWatch } from './naukri-watch.js';
@@ -21,7 +21,7 @@ function shouldAutoOpen() {
   if (AUTO_OPEN_HOSTS.test(location.hostname)) return true;
   if (DETAIL_OPEN_HOSTS.test(location.hostname)) {
     const job = scrapeJob(globalThis.location, document);
-    return job.kind === 'job' && job.source !== 'generic' && job.pageText.length >= MIN_DETAIL_TEXT;
+    return job.kind === 'job' && job.source !== 'generic' && String(job.pageText || job.description || '').length >= MIN_DETAIL_TEXT;
   }
   return !KNOWN_HOSTS.test(location.hostname) && looksLikeApplicationPage(globalThis.location, document);
 }
@@ -88,7 +88,21 @@ function openPanelForPage() {
 
 function checkForApplicationForm() {
   if (window.top !== window || KNOWN_HOSTS.test(location.hostname) || panel) return;
-  if (looksLikeApplicationPage(globalThis.location, document)) openPanelForPage();
+  if (looksLikeApplicationPage(globalThis.location, document)) {
+    openPanelForPage();
+    return;
+  }
+
+  const applyContext =
+    /\/(apply|application)(?:\/|$)/i.test(location.pathname) ||
+    /\b(job application|application form)\b/i.test(`${document.title} ${document.body?.innerText || ''}`.slice(0, 3000));
+  const visibleFields = [...document.querySelectorAll('input, textarea, select')].filter((element) => {
+    if (element.closest('jobmedaddy-panel') || element.disabled) return false;
+    const type = String(element.type || '').toLowerCase();
+    if (['hidden', 'submit', 'button', 'reset', 'image', 'password', 'checkbox', 'radio', 'search'].includes(type)) return false;
+    return element.getClientRects().length > 0;
+  });
+  if (applyContext && visibleFields.length > 0) openPanelForPage();
 }
 
 // Other sites: a light observer re-checks the page (at most once a second) until the panel opens.
@@ -113,6 +127,7 @@ if (!globalThis.__jobMeDaddy) {
   globalThis.__jobMeDaddy = {
     scrape: () => scrapeJob(globalThis.location, document),
     autofill: (profile, resumeFile, job, learned) => autofillDocument(document, { profile, resumeFile, job, learned }),
+    scanAutofillTodo: () => scanAutofillTodo(document),
     badgeListings: (profile, appliedUrls) => badgePage(globalThis.location, document, profile, appliedUrls),
     getPageContacts: (profile) => collectPageContacts(document, profile),
     scrollScanContacts: (profile) => scrollAndCollectContacts(document, window, profile),
@@ -143,10 +158,11 @@ if (!globalThis.__jobMeDaddy) {
     // Single-page apps change the job without reloading. Re-scan when the URL changes.
     let lastHref = location.href;
     setInterval(() => {
-      if (location.href === lastHref) return;
-      lastHref = location.href;
-      // A sort applies to the page it was run on, so put the original order back on the new page.
-      restoreOrder();
+      if (location.href !== lastHref) {
+        lastHref = location.href;
+        // A sort applies to the page it was run on, so put the original order back on the new page.
+        restoreOrder();
+      }
       if (shouldAutoOpen()) openPanelForPage();
       else panel?.refresh().catch(() => {});
       if (panel) badgeCurrentListing();

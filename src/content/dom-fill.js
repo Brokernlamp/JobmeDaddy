@@ -2,11 +2,29 @@ import { classifyField, profileValue, REPEATABLE_KEYS } from '../core/field-rule
 import { draftWhyUs } from '../core/draft.js';
 import { latestQuestion } from '../core/chat.js';
 import { findLearnedValue } from '../core/learned.js';
-import { isPlaceholderOption, matchOption } from '../core/options.js';
+import { matchOption } from '../core/options.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
 import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { isVisibleControl, scanApplicationControls } from './form-scanner.js';
+import {
+  clickNode,
+  dispatchBlur,
+  fillCustomDropdown,
+  fillNativeMultiSelect,
+  fillNativeSelect,
+  sleep,
+  setTextValue,
+  verifyTextValue,
+} from './autofill-interaction.js';
+import {
+  addFailed,
+  addNeedsReview,
+  addSkipped,
+  addSuccess,
+  createAutofillReport,
+  initializeTodo,
+  setTodoStatus,
+} from '../core/autofill-report.js';
 
 function setNativeValue(el, value) {
   // Use the native setter so React-controlled inputs see the change.
@@ -28,62 +46,53 @@ function dispatchChange(el) {
 }
 
 export function setValue(el, value) {
-  setNativeValue(el, value);
+  setTextValue(el, value);
   markFilled(el, value);
-  dispatchChange(el);
+  dispatchBlur(el);
 }
 
-/** Picks the best real option of a native select. Returns false when no option is a safe match. */
-function setSelect(el, wanted) {
-  const usable = [...el.options].filter((option) => !isPlaceholderOption(option));
-  const index = matchOption(usable, wanted);
-  if (index < 0) return false;
-  const option = usable[index];
-  setNativeValue(el, option.value);
-  markFilled(el, option.text);
-  dispatchChange(el);
-  return true;
-}
-
-/** Visible options of the menu a combobox controls, falling back to every option on the page. */
-function openOptions(el) {
-  const doc = el.ownerDocument;
-  const menuId = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
-  const scope = (menuId && doc.getElementById(menuId)) || doc;
-  return [...scope.querySelectorAll('[role="option"]')].filter((node) => node.getClientRects().length > 0 && !isChatField(node));
-}
-
-function clickNode(node) {
-  const view = node.ownerDocument.defaultView;
-  for (const type of ['mousedown', 'mouseup', 'click']) {
-    node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view }));
-  }
-}
-
-/** Types the wanted answer into a combobox and clicks the matching menu option. Returns false when no option fits. */
-async function fillCombobox(el, wanted) {
-  setValue(el, wanted);
-  let menu = [];
-  // Menus render after typing, so poll briefly (up to about 1.5 seconds).
-  for (let attempt = 0; attempt < 15 && menu.length === 0; attempt++) {
-    await sleep(100);
-    menu = openOptions(el);
-  }
-  const index = matchOption(menu.map((node) => ({ text: node.textContent })), wanted);
-  if (index < 0) {
-    setValue(el, '');
-    return false;
-  }
-  clickNode(menu[index]);
-  return true;
-}
-
-/** Writes a value using the method each control type needs. Returns false when the value could not be applied. */
+/** Applies a value using the control type and verifies the result. */
 async function applyValue(el, wanted) {
-  if (el.tagName === 'SELECT') return setSelect(el, wanted);
-  if (isCombobox(el)) return fillCombobox(el, wanted);
-  setValue(el, wanted);
-  return true;
+  if (!wanted) return { ok: false, reason: 'The profile has no value for this field' };
+  if (el.tagName === 'SELECT') {
+    if (el.multiple) {
+      const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
+      return fillNativeMultiSelect(el, values);
+    }
+    return fillNativeSelect(el, wanted);
+  }
+  if (
+    el.tagName === 'BUTTON' ||
+    el.getAttribute?.('role') === 'combobox' ||
+    el.getAttribute?.('aria-haspopup') === 'listbox' ||
+    el.getAttribute?.('aria-haspopup') === 'menu'
+  ) {
+    if (el.tagName !== 'BUTTON' && (el.getAttribute?.('aria-multiselectable') === 'true' || el.className?.includes('multiple'))) {
+      const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
+      let allOk = true;
+      let lastReason = '';
+      for (const value of values) {
+        const result = await fillCustomDropdown(el, value);
+        allOk = allOk && result.ok;
+        if (!result.ok) lastReason = result.reason;
+      }
+      return allOk ? { ok: true, value: wanted } : { ok: false, reason: lastReason };
+    }
+    return fillCustomDropdown(el, wanted);
+  }
+  if (el.tagName === 'INPUT' && ['date', 'datetime-local', 'month'].includes((el.type || '').toLowerCase())) {
+    const type = el.type.toLowerLowerCase();
+    const isoPattern = type === 'month' ? /^\d{4}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
+    if (!isoPattern.test(String(wanted).trim())) {
+      return { ok: false, reason: 'The saved date format does not match this date control' };
+    }
+  }
+  setTextValue(el, wanted);
+  markFilled(el, wanted);
+  dispatchBlur(el);
+  return verifyTextValue(el, wanted)
+    ? { ok: true, value: wanted }
+    : { ok: false, reason: 'The text field did not retain the intended value' };
 }
 
 function attachFile(el, file) {
@@ -144,12 +153,14 @@ async function answerChats(doc, { profile, job, report }) {
     const question = latestQuestion(scope.innerText);
     if (!question) {
       report.chatReview.push('Chat question not found, answer it yourself');
+      addNeedsReview(report, 'Chat question', 'Chat question not found');
       continue;
     }
+    setTodoStatus(report, question, 'filling');
     // Chat boxes are free text, so the box is treated as a textarea for essay questions.
     const decision = classifyField({ label: question, tag: 'textarea' });
     if (decision?.kind === 'skip') {
-      report.skipped.push({ label: question, reason: decision.reason });
+      addSkipped(report, question, decision.reason);
       continue;
     }
     let answer = '';
@@ -157,10 +168,17 @@ async function answerChats(doc, { profile, job, report }) {
     else if (decision?.kind === 'profile') answer = profileValue(profile, decision.key);
     if (!answer) {
       report.chatReview.push(question);
+      addNeedsReview(report, question);
       continue;
     }
     setChatText(box, answer);
-    report.chatFilled.push(question);
+    if (String(chatText(box) || '').trim() === String(answer).trim()) {
+      report.chatFilled.push(question);
+      addSuccess(report, `Chat: ${question}`);
+    } else {
+      report.chatReview.push(question);
+      addFailed(report, `Chat: ${question}`, 'The chat box did not retain the answer');
+    }
   }
 }
 
@@ -168,26 +186,201 @@ async function answerChats(doc, { profile, job, report }) {
  * Radio and checkbox groups are never answered from the profile. Sensitive groups are reported as skipped,
  * and required groups with no answer go to review. Unanswered optional groups are left alone.
  */
-function reviewChoiceGroups(doc, report) {
+async function reviewChoiceGroups(doc, profile, job, report, learned = []) {
   const groups = new Map();
   let anonymous = 0;
   for (const el of doc.querySelectorAll('input[type="radio"], input[type="checkbox"]')) {
-    if (el.disabled || isChatField(el)) continue;
+    if (el.disabled || isChatField(el) || !isVisibleControl(el)) continue;
     const key = el.name ? `${el.type}:${el.name}` : `anon:${anonymous++}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(el);
   }
 
   for (const members of groups.values()) {
-    if (members.some((el) => el.checked)) continue;
     const first = members[0];
     const question = (first.type === 'radio' ? groupQuestion(first, doc) || fieldLabel(first, doc) : fieldLabel(first, doc) || groupQuestion(first, doc));
-    const sensitive = classifyField({ label: question, type: first.type, tag: 'input' });
-    if (sensitive?.kind === 'skip') {
-      report.skipped.push({ label: question, reason: sensitive.reason });
+    setTodoStatus(report, question || first.name || 'Choice', 'filling');
+    if (members.some((el) => el.checked)) {
+      addSuccess(report, question || first.name || 'Choice', 'ALREADY_FILLED');
       continue;
     }
-    if (members.some((el) => isRequired(el, question))) report.review.push(question || first.name || 'Choice');
+    const sensitive = classifyField({ label: question, type: first.type, tag: 'input' });
+    if (sensitive?.kind === 'skip') {
+      addSkipped(report, question, sensitive.reason);
+      continue;
+    }
+
+    let saved = null;
+    if (question) {
+      const fingerprint = fieldFingerprint(first);
+      saved = findLearnedValue(learned, fingerprint);
+    }
+    if (saved?.value) {
+      const choices = members.map((member) => ({
+        text:
+          fieldLabel(member, doc) ||
+          member.labels?.[0]?.innerText ||
+          member.closest('label')?.innerText ||
+          member.value,
+      }));
+      const index = matchOption(choices, saved.value);
+      if (index >= 0) {
+        const member = members[index];
+        clickNode(member);
+        member.dispatchEvent(new Event('change', { bubbles: true }));
+        if (member.checked) {
+          addSuccess(report, question || first.name || 'Choice');
+          report.learned.push(question || first.name || 'Choice');
+          report.learnedIds.push(saved.id);
+          continue;
+        }
+        addFailed(report, question || first.name || 'Choice', 'The choice did not become checked');
+        continue;
+      }
+    }
+
+    const choiceEntries = members.map((member) => ({
+      member,
+      text:
+        fieldLabel(member, doc) ||
+        member.labels?.[0]?.innerText ||
+        member.closest('label')?.innerText ||
+        member.value ||
+        '',
+    })).filter((choice) => choice.text);
+    const aiAnswer = await requestAiAnswer(profile, job, {
+      label: question || first.name || 'Choice',
+      name: first.name || '',
+      context: question || '',
+      options: choiceEntries.map((choice) => choice.text),
+      tag: first.type,
+    }, report, learned);
+    if (aiAnswer) {
+      const index = matchOption(choiceEntries.map((choice) => ({ text: choice.text })), aiAnswer);
+      if (index >= 0) {
+        const member = choiceEntries[index].member;
+        clickNode(member);
+        member.dispatchEvent(new Event('change', { bubbles: true }));
+        if (member.checked) {
+          addSuccess(report, question || first.name || 'Choice');
+          continue;
+        }
+        addFailed(report, question || first.name || 'Choice', 'The choice did not become checked');
+        continue;
+      }
+    }
+
+    if (members.some((el) => isRequired(el, question))) {
+      addNeedsReview(report, question || first.name || 'Choice', 'No confirmed answer matched the available choices');
+    }
+  }
+}
+
+function todoType(el) {
+  if (el.tagName === 'SELECT') return el.multiple ? 'multi-select' : 'dropdown';
+  if (el.type === 'file') return 'file';
+  if (el.type === 'radio') return 'radio';
+  if (el.type === 'checkbox') return 'checkbox';
+  if (el.tagName === 'TEXTAREA') return 'textarea';
+  if (el.tagName === 'BUTTON' || el.getAttribute?.('role') === 'combobox') return 'custom-dropdown';
+  return 'text';
+}
+
+export function isSafeNextButtonText(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!clean) return false;
+  if (/^(submit|apply|send|send application|finish|complete application|confirm application)\b/.test(clean)) return false;
+  return /\b(next|continue|proceed|save and continue|save & continue|next step|continue to)\b/.test(clean);
+}
+
+function findSafeNextButton(doc) {
+  const candidates = [
+    ...doc.querySelectorAll('button, a, [role="button"], input[type="submit"], input[type="button"]'),
+  ];
+  for (const el of candidates) {
+    if (!isVisibleControl(el) || el.disabled || el.getAttribute?.('aria-disabled') === 'true') continue;
+    if (el.closest?.('jobmedaddy-panel')) continue;
+    const text =
+      el.innerText ||
+      el.textContent ||
+      el.value ||
+      el.getAttribute?.('aria-label') ||
+      '';
+    if (isSafeNextButtonText(text)) return el;
+  }
+  return null;
+}
+
+function pageSignature(doc) {
+  const fields = scanApplicationControls(doc).map((entry) => (
+    `${entry.field.label || ''}|${entry.field.name || ''}|${entry.field.tag || ''}`
+  ));
+  return `${doc.location?.href || doc.defaultView?.location?.href || ''}|${fields.join('|')}|${String(doc.body?.innerText || '').slice(0, 1200)}`;
+}
+
+/** Returns the fields and choices the Apply tab should show before autofill starts. */
+export function scanAutofillTodo(doc) {
+  const report = createAutofillReport();
+  const items = scanApplicationControls(doc).map((entry) => ({
+    label: entry.field.label || entry.field.name || entry.field.tag,
+    type: todoType(entry.el),
+  }));
+
+  const choiceGroups = new Map();
+  let anonymous = 0;
+  for (const el of doc.querySelectorAll('input[type="radio"], input[type="checkbox"]')) {
+    if (el.disabled || isChatField(el) || !isVisibleControl(el)) continue;
+    const key = el.name ? `${el.type}:${el.name}` : `anon:${anonymous++}`;
+    if (!choiceGroups.has(key)) choiceGroups.set(key, []);
+    choiceGroups.get(key).push(el);
+  }
+  for (const members of choiceGroups.values()) {
+    const first = members[0];
+    const question =
+      first.type === 'radio'
+        ? groupQuestion(first, doc) || fieldLabel(first, doc)
+        : fieldLabel(first, doc) || groupQuestion(first, doc);
+    const decision = classifyField({ label: question, type: first.type, tag: 'input', name: first.name || '' });
+    if (decision?.kind === 'skip') continue;
+    items.push({ label: question || first.name || 'Choice', type: first.type });
+  }
+
+  for (const box of doc.querySelectorAll(CHAT_TEXT_BOX)) {
+    const scope = chatScope(box);
+    if (!scope) continue;
+    const question = latestQuestion(scope.innerText);
+    if (question) items.push({ label: question, type: 'chat' });
+  }
+
+  initializeTodo(report, items);
+  return report.todo;
+}
+
+async function requestAiAnswer(profile, job, field, report, learned = []) {
+  if (report.aiCount >= 6 || !globalThis.chrome?.runtime?.sendMessage) return '';
+  const element = field.element;
+  if (element?.tagName === 'SELECT') {
+    field.options = [...element.options]
+      .filter((option) => option.value !== '' && !/^(select|choose|--)/i.test(option.text))
+      .map((option) => option.text)
+      .slice(0, 80);
+  }
+  delete field.element;
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: 'AI_AUTOFILL_FIELD',
+      profile,
+      job,
+      field,
+      learned,
+    });
+    if (response?.usedAi) {
+      report.aiUsed = true;
+      report.aiCount += 1;
+    }
+    return String(response?.answer || '').trim();
+  } catch {
+    return '';
   }
 }
 
@@ -200,74 +393,209 @@ function reviewChoiceGroups(doc, report) {
  * @returns {Promise<{filled: string[], drafted: string[], learned: string[], learnedIds: string[], skipped: {label: string, reason: string}[], review: string[], chatFilled: string[], chatReview: string[]}>}
  */
 export async function autofillDocument(doc, { profile, resumeFile, job, learned = [] }) {
-  const report = { filled: [], drafted: [], learned: [], learnedIds: [], skipped: [], review: [], chatFilled: [], chatReview: [] };
-  const usedKeys = new Set();
+  profile = profile && typeof profile === 'object' ? profile : {};
+  const report = createAutofillReport();
+  initializeTodo(report, scanAutofillTodo(doc));
+  const repeatIndices = new Map();
+  const processed = new WeakSet();
   let resumeAttached = false;
 
-  for (const el of doc.querySelectorAll('input, textarea, select')) {
-    if (!isUsable(el) || isChatField(el)) continue;
-    const field = describeField(el, doc);
+  async function processControl(entry) {
+    const el = entry.el;
+    if (processed.has(el) || !isVisibleControl(el) || isChatField(el)) return;
+    processed.add(el);
+    const field = entry.field;
     const label = field.label || field.name || field.tag;
+    setTodoStatus(report, label, 'filling');
     const decision = classifyField(field);
 
     if (decision?.kind === 'skip') {
-      report.skipped.push({ label, reason: decision.reason });
-      continue;
+      addSkipped(report, label, decision.reason);
+      return;
     }
-    if (hasValue(el)) continue;
+    if (hasValue(el)) {
+      addSuccess(report, label, 'ALREADY_FILLED');
+      return;
+    }
 
     if (isLearnable(el)) {
       const hit = findLearnedValue(learned, fieldFingerprint(el));
-      if (hit && (await applyValue(el, hit.value))) {
-        report.filled.push(label);
+      if (hit) {
+        const result = await applyValue(el, hit.value);
+        if (result.ok) {
+          addSuccess(report, label);
+        } else {
+          addFailed(report, label, result.reason);
+          return;
+        }
         report.learned.push(label);
         report.learnedIds.push(hit.id);
-        continue;
+        return;
       }
     }
 
     if (!decision) {
-      if (field.required) report.review.push(label);
-      continue;
+      const aiAnswer = await requestAiAnswer(profile, job, { ...field, element: el }, report, learned);
+      if (aiAnswer) {
+        const result = await applyValue(el, aiAnswer);
+        if (result.ok) {
+          addSuccess(report, label);
+          return;
+        }
+        addFailed(report, label, result.reason);
+        return;
+      }
+      addNeedsReview(report, label);
+      return;
     }
 
     if (decision.kind === 'resume') {
       if (resumeFile && !resumeAttached) {
         attachFile(el, resumeFile);
         resumeAttached = true;
-        report.filled.push('Resume');
+        addSuccess(report, 'Resume');
       } else if (!resumeFile && field.required) {
-        report.review.push(label);
+        addNeedsReview(report, label, 'Resume not uploaded');
       }
-      continue;
+      return;
     }
 
     if (decision.kind === 'essay') {
-      setValue(el, draftWhyUs({ companyName: job?.company, jobTitle: job?.title, profile }));
+      const answer = draftWhyUs({ companyName: job?.company, jobTitle: job?.title, profile });
+      setTextValue(el, answer);
+      markFilled(el, answer);
+      dispatchBlur(el);
+      if (!verifyTextValue(el, answer)) {
+        addFailed(report, label, 'The drafted answer was not retained');
+        return;
+      }
       report.drafted.push(label);
-      continue;
+      addSuccess(report, label);
+      return;
     }
 
     const key = decision.key;
-    const value = profileValue(profile, key);
-    if (!value) {
-      if (field.required) report.review.push(label);
-      continue;
-    }
     const repeated = REPEATABLE_KEYS.has(key);
-    if (repeated && usedKeys.has(key)) {
-      report.review.push(label);
-      continue;
+    const repeatIndex = repeated ? (repeatIndices.get(key) || 0) : 0;
+    if (repeated) repeatIndices.set(key, repeatIndex + 1);
+    const value = profileValue(profile, key, repeatIndex);
+    if (!value) {
+      const aiAnswer = await requestAiAnswer(profile, job, { ...field, element: el }, report, learned);
+      if (aiAnswer) {
+        const result = await applyValue(el, aiAnswer);
+        if (result.ok) {
+          addSuccess(report, label);
+          return;
+        }
+        addFailed(report, label, result.reason);
+        return;
+      }
+      addNeedsReview(report, label);
+      return;
     }
-    if (await applyValue(el, value)) {
-      report.filled.push(label);
-      if (repeated) usedKeys.add(key);
+    const result = await applyValue(el, value);
+    if (result.ok) {
+      addSuccess(report, label);
     } else {
-      report.review.push(label);
+      addFailed(report, label, result.reason);
     }
   }
 
+  for (const entry of scanApplicationControls(doc)) {
+    await processControl(entry);
+  }
+
+  // Add repeated education or experience sections only when the profile has more records
+  // and the portal exposes a clearly labelled add-section button.
+  for (let index = 0; index < 3; index++) {
+    const experienceCount = Array.isArray(profile.experience) ? profile.experience.length : 0;
+    const educationCount = Array.isArray(profile.education) ? profile.education.length : 0;
+    const experienceUsed = repeatIndices.get('company') || repeatIndices.get('title') || 0;
+    const educationUsed =
+      repeatIndices.get('school') || repeatIndices.get('degree') || repeatIndices.get('field') || 0;
+    const missingExperience = experienceUsed < experienceCount;
+    const missingEducation = educationUsed < educationCount;
+    if (!missingExperience && !missingEducation) break;
+
+    const addButtons = [
+      ...doc.querySelectorAll('button, a, [role="button"]'),
+    ].filter((node) => {
+      if (!isVisibleControl(node)) return false;
+      const text = String(node.innerText || node.textContent || '').trim();
+      return /^(add|add another|add (another )?(experience|employment|work|education|school))/i.test(text);
+    });
+    const button = addButtons.find((node) => {
+      const text = String(node.innerText || node.textContent || '').trim();
+      if (missingExperience && /\b(experience|employment|work)\b/i.test(text)) return true;
+      if (missingEducation && /\b(education|school|university|degree)\b/i.test(text)) return true;
+      return /\b(add another)\b/i.test(text);
+    });
+    if (!button) break;
+    clickNode(button);
+    await sleep(300);
+    for (const entry of scanApplicationControls(doc)) {
+      await processControl(entry);
+    }
+  }
+
+  // Application wizards reveal a new page after Next/Continue/Save-and-Continue.
+  // This stops at Submit/Apply/Finish and never advances beyond six bounded pages.
+  let previousHref = doc.defaultView?.location?.href || doc.location?.href || '';
+  let previousSignature = pageSignature(doc);
+  for (let page = 0; page < 6; page++) {
+    const nextButton = findSafeNextButton(doc);
+    if (!nextButton) break;
+    clickNode(nextButton);
+    await sleep(900);
+
+    const entries = scanApplicationControls(doc);
+    const afterHref = doc.defaultView?.location?.href || doc.location?.href || '';
+    const afterSignature = pageSignature(doc);
+    const newEntries = entries.filter((entry) => !processed.has(entry.el));
+    if (newEntries.length === 0 && afterHref === previousHref && afterSignature === previousSignature) break;
+    if (newEntries.length === 0) break;
+
+    initializeTodo(report, [
+      ...report.todo,
+      ...entries.map((entry) => ({
+        label: entry.field.label || entry.field.name || entry.field.tag,
+        type: todoType(entry.el),
+        status: 'pending',
+      })),
+    ]);
+    for (const entry of newEntries) await processControl(entry);
+    await answerChats(doc, { profile, job, report });
+    await reviewChoiceGroups(doc, profile, job, report, learned);
+
+    previousHref = afterHref;
+    previousSignature = afterSignature;
+  }
+
   await answerChats(doc, { profile, job, report });
-  reviewChoiceGroups(doc, report);
+  await reviewChoiceGroups(doc, profile, job, report, learned);
+
+  let observer = null;
+  let observerTimer = null;
+  let stopped = false;
+  const stopObserver = () => {
+    stopped = true;
+    if (observerTimer) clearTimeout(observerTimer);
+    observer?.disconnect();
+  };
+  if (doc?.body) {
+    observer = new MutationObserver(() => {
+      if (stopped) return;
+      if (observerTimer) clearTimeout(observerTimer);
+      observerTimer = setTimeout(async () => {
+        for (const entry of scanApplicationControls(doc)) {
+          await processControl(entry);
+        }
+        await answerChats(doc, { profile, job, report });
+        await reviewChoiceGroups(doc, profile, job, report, learned);
+      }, 150);
+    });
+    observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+    setTimeout(stopObserver, 10000);
+  }
   return report;
 }

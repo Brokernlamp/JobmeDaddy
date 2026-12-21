@@ -143,15 +143,58 @@ function reportSection(title, items, open) {
   return node;
 }
 
+export function renderAutofillTodo(items = [], busy = false) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const completed = items.filter((item) => item.status === 'success').length;
+  const rate = Math.round((completed / items.length) * 100);
+  const progress = el('div', '', 'apply-progress');
+  progress.append(
+    el('div', 'Application checklist', 'apply-progress-title'),
+    el('div', `${rate}% complete`, 'apply-progress-rate'),
+  );
+  const track = el('div', '', 'apply-progress-track');
+  const fill = el('div', '', 'apply-progress-fill');
+  fill.style.width = `${rate}%`;
+  track.append(fill);
+  progress.append(track);
+
+  const list = el('ul', '', 'todo-list');
+  for (const item of items) {
+    const row = el('li', '', `todo-item todo-${item.status || 'pending'}`);
+    const marker = el('span', '', 'todo-marker');
+    if (busy || item.status === 'pending' || item.status === 'filling') {
+      marker.className = 'todo-spinner';
+      marker.setAttribute('aria-label', 'Working');
+    } else if (item.status === 'success') {
+      marker.textContent = '✓';
+    } else if (item.status === 'failed') {
+      marker.textContent = '×';
+    } else if (item.status === 'needs_review') {
+      marker.textContent = '!';
+    } else if (item.status === 'skipped') {
+      marker.textContent = '–';
+    }
+    const text = el('div', '', 'todo-text');
+    text.append(el('span', item.label));
+    if (item.reason) text.append(el('small', item.reason, 'muted'));
+    row.append(marker, text);
+    list.append(row);
+  }
+  return [progress, list];
+}
+
 export function reportNodes(report) {
-  const filledCount = report.filled.length + report.chatFilled.length;
-  const reviewCount = report.review.length + report.chatReview.length;
+  const todoNodes = renderAutofillTodo(Array.isArray(report?.todo) ? report.todo : [], report?.busy === true);
+  const filledCount = report.success?.length ?? ((report.filled || []).length + (report.chatFilled || []).length);
+  const failedCount = report.failed?.length ?? 0;
+  const reviewCount = report.needsReview?.length ?? (((report.review || []).length + (report.chatReview || []).length));
   const counts = el('div', '', 'report-summary');
   const cells = [
-    [filledCount, 'Filled'],
-    [report.learned.length, 'From saved answers'],
-    [report.drafted.length, 'Drafted'],
-    [reviewCount, 'Need you'],
+    [filledCount, 'Success'],
+    [failedCount, 'Failed'],
+    [reviewCount, 'Needs review'],
+    [(report.learned || []).length, 'From saved answers'],
+    [(report.drafted || []).length, 'Drafted'],
   ];
   for (const [count, label] of cells) {
     const cell = el('div', '', 'report-cell');
@@ -159,16 +202,21 @@ export function reportNodes(report) {
     counts.append(cell);
   }
   const filled = [
-    ...report.filled,
-    ...report.drafted.map((label) => `${label} (draft, edit it)`),
-    ...report.chatFilled.map((question) => `Chat: "${question}" (typed, press Send yourself)`),
+    ...(report.filled || []),
+    ...(report.drafted || []).map((label) => `${label} (draft, edit it)`),
+    ...(report.chatFilled || []).map((question) => `Chat: "${question}" (typed, press Send yourself)`),
   ];
-  const review = [...report.review, ...report.chatReview.map((question) => `Chat: "${question}"`)];
+  const review = [...(report.review || []), ...(report.chatReview || []).map((question) => `Chat: "${question}"`)];
+  const failedDetails = (report.failed || []).map((item) => `${item.label}: ${item.reason}`);
+  const needsReviewDetails = (report.needsReview || []).map((item) => `${item.label}: ${item.reason}`);
   return [
+    ...todoNodes,
     counts,
     reportSection('Filled', filled, true),
+    reportSection('Failed', failedDetails, failedDetails.length > 0),
+    reportSection('Needs review', needsReviewDetails, needsReviewDetails.length > 0),
     reportSection('Needs your input', review, review.length > 0),
-    reportSection('Skipped on purpose (sensitive)', report.skipped.map((item) => `${item.label || 'Unlabeled'} (${item.reason})`), false),
+    reportSection('Skipped on purpose (sensitive)', (report.skipped || []).map((item) => `${item.label || 'Unlabeled'} (${item.reason})`), false),
     el('p', 'Check everything, then press Submit yourself. The extension never submits.', 'muted'),
   ];
 }

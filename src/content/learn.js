@@ -55,7 +55,12 @@ async function onChange(event) {
   if (!fingerprint.labelKey && !fingerprint.nameKey) return;
 
   await recordLearnedValue({ fingerprint, value: after, label: fieldLabel(el, document) || description.label, site: location.hostname }).catch((error) => {
-    console.warn('JobMeDaddy: could not save a learned field.', error);
+    const message = String(error?.message || error || '');
+    if (/chrome storage|reading ['"]?get|could not save/i.test(message)) {
+      console.info('JobMeDaddy: learned field write could not use this iframe; it will use the background queue where available.');
+    } else {
+      console.warn('JobMeDaddy: could not save a learned field.', error);
+    }
   });
 }
 

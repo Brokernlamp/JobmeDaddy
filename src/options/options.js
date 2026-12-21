@@ -101,6 +101,11 @@ function educationRow(entry = {}) {
 }
 
 function renderEditor(profile) {
+  profile = profile || emptyProfile();
+  profile.contact = profile.contact || emptyProfile().contact;
+  profile.skills = Array.isArray(profile.skills) ? profile.skills : [];
+  profile.experience = Array.isArray(profile.experience) ? profile.experience : [];
+  profile.education = Array.isArray(profile.education) ? profile.education : [];
   currentProfile = profile;
   const contactBox = $('contact-fields');
   contactBox.replaceChildren(

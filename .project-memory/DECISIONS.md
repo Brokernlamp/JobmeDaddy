@@ -26,8 +26,31 @@ Record significant decisions here, newest first. Each entry should say what was 
 - Affects: `src/core/learned.js`, `src/content/dom-fill.js`.
 
 ### Checkboxes and radio groups are never filled
-- Decided: they are reported for review instead (`src/content/dom-fill.js:143`). Chat-style inputs are typed into but never sent or file-attached.
-- Affects: `src/content/dom-fill.js`, `src/content/field-dom.js:5`.
+- Decided: radio and checkbox groups remain conservative. Sensitive groups are skipped, and groups without a confirmed saved answer are reported for review. A confirmed exact answer may select a matching radio or checkbox (`src/content/dom-fill.js`). Chat-style inputs are typed into but never sent or file-attached.
+- Affects: `src/content/dom-fill.js`, `src/content/field-dom.js:5`, `src/core/learned.js`.
+
+### Intelligent autofill uses verified DOM interaction
+- Decided: the existing Autofill button keeps the same UX, but content scripts now scan native and custom controls, use framework-compatible native setters and events, click real dropdown options, verify values, observe dynamic fields for a bounded period, and report SUCCESS, FAILED, SKIPPED or NEEDS_REVIEW (`src/content/dom-fill.js`, `src/content/autofill-interaction.js`, `src/content/form-scanner.js`, `src/core/autofill-report.js`).
+- Why: the old engine set text and selected native options but did not verify custom controls or cover repeated and dynamic sections.
+- Affects: `src/content/dom-fill.js`, `src/content/autofill-interaction.js`, `src/content/form-scanner.js`, `src/core/autofill-report.js`, `src/panel/render.js`, `src/background/service-worker.js`.
+
+### The Apply tab shows a verified autofill checklist
+- Decided: the existing Apply tab now shows detected form components, a live buffer spinner during fill, a completion percentage, and final SUCCESS, FAILED, SKIPPED or NEEDS_REVIEW states. The Gemini BYOK fallback is used only after deterministic matching fails and only for non-sensitive fields. The panel never submits the application.
+- Affects: `src/core/autofill-ai.js`, `src/core/autofill-report.js`, `src/content/dom-fill.js`, `src/panel/panel-template.js`, `src/panel/panel.js`, `src/panel/render.js`.
+
+### Public JobRight workflow: review-first, no silent submission
+- Decided: public JobRight material shows an autofill workflow with a completion checklist and manual review, and the no-submission boundary is consistent with JobMeDaddy. The exact custom-dropdown implementation and private account behavior are not copied or assumed.
+- Why: public pages document review and manual submission, but do not establish every live control interaction.
+- Affects: T-041 to T-043 continue to use real DOM verification and keep Submit entirely under the user's control.
+
+### Low-cost autofill RAG uses local retrieval plus Gemini Flash
+- Decided: unresolved non-sensitive fields use a dependency-free BM25-style local retriever over resume, job, confirmed learned answers and nearby DOM context. It sends at most six bounded chunks to the user's Gemini key, uses 256 output tokens and Gemini 2.5 Flash, and never sends a complete page or a sensitive field.
+- Why: this keeps API cost low, avoids embeddings and vector databases, and preserves local-first privacy.
+- Affects: `src/core/autofill-rag.js`, `src/core/autofill-ai.js`, `src/content/dom-fill.js`, `src/content/field-dom.js`, `src/background/gemini-client.js`.
+
+### Learned fields are written through the background
+- Decided: content-script and iframe learned-answer mutations route to the service worker, which owns one read-modify-write queue. This prevents cross-frame stale writes and avoids direct storage assumptions in third-party iframes.
+- Affects: `src/shared/learned-store.js`, `src/background/service-worker.js`.
 
 ### Local, rule-based matching with no API
 - Decided: scoring is local and rule-based. Unknown skills get 0.5 neutral credit (`src/core/matching.js:8`). Embedding matching is not built, because it would send resume text off the device.

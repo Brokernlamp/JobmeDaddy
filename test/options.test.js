@@ -23,8 +23,21 @@ test('returns -1 when nothing is a safe match', () => {
   assert.equal(matchOption(degrees, ''), -1);
 });
 
+test('does not confuse a country name with a longer similar name', () => {
+  assert.equal(matchOption([{ text: 'Indiana', value: 'in' }, { text: 'India', value: 'ind' }], 'India'), 1);
+  assert.equal(matchOption([{ text: 'Indiana', value: 'in' }], 'India'), -1);
+});
+
 test('treats placeholder options as never matching a real answer', () => {
   assert.equal(isPlaceholderOption({ text: 'Select...', value: '' }), true);
   assert.equal(isPlaceholderOption({ text: 'Choose one', value: 'x' }), true);
   assert.equal(isPlaceholderOption({ text: 'Canada', value: 'ca' }), false);
+});
+
+test('option matching tolerates null and malformed live-DOM items', () => {
+  assert.equal(matchOption([null, undefined, { text: '', value: '' }, { text: 'India', value: 'in' }], 'India'), 3);
+  assert.equal(matchOption(null, 'India'), -1);
+  assert.equal(matchOption(['United States', 'India', 'Canada'], 'India'), 1);
+  assert.equal(matchOption([null, 42, 'India'], 'India'), 2);
+  assert.equal(isPlaceholderOption(null), true);
 });

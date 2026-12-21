@@ -81,7 +81,7 @@ summary:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .tab, .panel, .meter-fill, .primary, .secondary { transition: none !important; }
-  .spinner { animation: none !important; }
+  .spinner, .todo-spinner { animation: none !important; }
 }
 
 header {
@@ -350,11 +350,30 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .chip-missing { background: #FEE2E2; color: #991B1B; }
 .chip-transfer { background: #FEF3C7; color: #92400E; }
 
-.report-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; text-align: center; }
+.report-summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0; text-align: center; }
 .report-cell { display: flex; flex-direction: column; padding: 6px 2px; border-radius: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; font-size: 11px; }
 .report-count { font-size: 17px; font-weight: 700; color: var(--color-fg); }
 .report-section { margin: 6px 0; }
 .report-section summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
+
+.apply-progress { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 4px 8px; margin: 4px 0 10px; }
+.apply-ai-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 8px; }
+.apply-ai-row .muted { margin: 0; }
+.apply-ai-row button { margin: 0; flex: 0 0 auto; }
+.apply-progress-title { font-size: 12px; font-weight: 700; }
+.apply-progress-rate { font-size: 12px; font-weight: 700; color: var(--color-primary); }
+.apply-progress-track { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: #E2E8F0; overflow: hidden; }
+.apply-progress-fill { height: 100%; min-width: 0; border-radius: 999px; background: var(--color-primary); transition: width 260ms ease; }
+.todo-list { list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid #F1F5F9; }
+.todo-item { display: flex; align-items: flex-start; gap: 8px; min-height: 38px; padding: 8px 2px; border-bottom: 1px solid #F1F5F9; }
+.todo-marker { flex: 0 0 18px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #F1F5F9; color: var(--color-muted-fg); font-size: 12px; font-weight: 800; }
+.todo-success .todo-marker { background: #CCFBF1; color: #115E59; }
+.todo-failed .todo-marker { background: #FEE2E2; color: #991B1B; }
+.todo-needs_review .todo-marker { background: #FEF3C7; color: #92400E; }
+.todo-skipped .todo-marker { background: #E2E8F0; color: #475569; }
+.todo-spinner { flex: 0 0 18px; width: 18px; height: 18px; border: 2px solid #E2E8F0; border-top-color: var(--color-primary); border-radius: 50%; animation: spin 800ms linear infinite; }
+.todo-text { display: flex; flex-direction: column; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.todo-text .muted { margin: 1px 0 0; font-size: 11px; font-weight: 400; }
 
 .learned-row { padding: 10px 0; border-top: 1px solid #F1F5F9; }
 .learned-row:first-of-type { border-top: 0; }
@@ -552,8 +571,12 @@ export const PANEL_HTML = `
     </section>
 
     <section id="tab-panel-apply" role="tabpanel" aria-labelledby="tab-btn-apply" hidden>
-      <div class="card" id="apply-card" hidden>
+      <div class="card" id="apply-card">
         <h2>This application</h2>
+        <div class="apply-ai-row">
+          <span id="ai-settings-status" class="muted">AI: Not configured</span>
+          <button class="link" type="button" id="configure-ai">Set API key</button>
+        </div>
         <div id="fill-report" hidden></div>
         <div id="tracker" class="tracker" hidden></div>
       </div>

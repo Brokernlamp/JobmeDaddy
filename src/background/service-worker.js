@@ -1,10 +1,18 @@
 import { getProfile, getResumeFile } from '../shared/storage.js';
 import { getApplications } from '../shared/applications-store.js';
-import { getLearnedFields, markLearnedUsed } from '../shared/learned-store.js';
+import {
+  confirmLearned,
+  deleteLearned,
+  editLearned,
+  getLearnedFields,
+  markLearnedUsed,
+  recordLearnedValue,
+} from '../shared/learned-store.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
-import { generateLinkedInQueries } from './gemini-client.js';
+import { generateLinkedInQueries, resolveAutofillField } from './gemini-client.js';
 import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
 import { buildGmailComposeUrl } from '../core/outreach.js';
+import { mergeAutofillReports } from '../core/autofill-report.js';
 
 function waitForTabComplete(tabId, timeoutMs = 15000) {
   return new Promise((resolve) => {
@@ -72,22 +80,13 @@ async function activeTabId() {
 function pickJob(results) {
   return [...results].sort((a, b) => {
     if ((a.source === 'generic') !== (b.source === 'generic')) return a.source === 'generic' ? 1 : -1;
-    return b.pageText.length - a.pageText.length;
+    return String(b.pageText || b.description || '').length - String(a.pageText || a.description || '').length;
   })[0] || null;
 }
 
 async function scanTab(tabId) {
   const results = await runInTab(tabId, () => globalThis.__jobMeDaddy.scrape());
   return pickJob(results);
-}
-
-function mergeReports(reports) {
-  const merged = { filled: [], drafted: [], learned: [], learnedIds: [], skipped: [], review: [], chatFilled: [], chatReview: [] };
-  for (const report of reports) {
-    for (const key of Object.keys(merged)) merged[key].push(...report[key]);
-  }
-  merged.learnedIds = [...new Set(merged.learnedIds)];
-  return merged;
 }
 
 async function handle(message, sender) {
@@ -128,6 +127,28 @@ async function handle(message, sender) {
     return generateLinkedInQueries(profile);
   }
 
+  if (message.type === 'AI_AUTOFILL_FIELD') {
+    return resolveAutofillField({
+      profile: message.profile,
+      job: message.job,
+      field: message.field,
+      learned: message.learned,
+    });
+  }
+
+  if (message.type === 'AUTOFILL_TODO') {
+    const todoLists = await runInTab(tabId, () => globalThis.__jobMeDaddy.scanAutofillTodo());
+    const seen = new Set();
+    const todo = todoLists.flatMap((list) => Array.isArray(list) ? list : []).filter((item) => {
+      if (!item) return false;
+      const key = `${item.label}|${item.type}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { todo };
+  }
+
   if (message.type === 'RECORD_OUTREACH') {
     const entry = await recordOutreach(message.entry || {});
     return { entry };
@@ -136,6 +157,40 @@ async function handle(message, sender) {
   if (message.type === 'GET_OUTREACH_DATA') {
     const [logs, marketFilters] = await Promise.all([getOutreachLogs(), getMarketFilters()]);
     return { logs, marketFilters };
+  }
+
+  if (message.type === 'GET_LEARNED_FIELDS') {
+    return { learned: await getLearnedFields() };
+  }
+
+  if (message.type === 'RECORD_LEARNED_FIELD') {
+    const entry = await recordLearnedValue({
+      fingerprint: message.fingerprint,
+      value: message.value,
+      label: message.label,
+      site: message.site,
+    });
+    return { entry };
+  }
+
+  if (message.type === 'CONFIRM_LEARNED_FIELD') {
+    await confirmLearned(message.id);
+    return { ok: true };
+  }
+
+  if (message.type === 'EDIT_LEARNED_FIELD') {
+    await editLearned(message.id, message.value);
+    return { ok: true };
+  }
+
+  if (message.type === 'DELETE_LEARNED_FIELD') {
+    await deleteLearned(message.id);
+    return { ok: true };
+  }
+
+  if (message.type === 'MARK_LEARNED_FIELDS_USED') {
+    await markLearnedUsed(Array.isArray(message.ids) ? message.ids : []);
+    return { ok: true };
   }
 
   if (message.type === 'SCAN') {
@@ -193,7 +248,7 @@ async function handle(message, sender) {
       (p, file, j, entries) => globalThis.__jobMeDaddy.autofill(p, file, j, entries),
       [profile, resumeFile, job, learned],
     );
-    const report = mergeReports(reports);
+    const report = mergeAutofillReports(reports);
     await markLearnedUsed(report.learnedIds).catch((error) => console.warn('JobMeDaddy: could not record learned usage.', error));
     return { report, job };
   }

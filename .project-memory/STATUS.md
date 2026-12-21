@@ -14,13 +14,13 @@ In progress or blocked:
 ## Git snapshot
 
 <!-- devkit:begin git-snapshot -->
-- Branch: phase-2
-- Latest commit: bd47164
-- Uncommitted changes: 14
+- Branch: phase-3-automation
+- Latest commit: 84bd910
+- Uncommitted changes: 36
 - Recent commits:
+  - 84bd910 fix: prevent duplicate Glassdoor listing badges
   - bd47164 docs: update project memory for v1.0.2
   - a557ba1 chore: release v1.0.2
   - c1f2f3b Add Glassdoor scoring, form auto-detect, outreach and memory drop
   - 30a033b fix(panel): restore match score colors and styles
-  - f05369c chore: release v1.0.1
 <!-- devkit:end git-snapshot -->

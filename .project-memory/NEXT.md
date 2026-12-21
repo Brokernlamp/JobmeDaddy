@@ -261,3 +261,51 @@ Task format (this comment is ignored by the parser):
 - Depends on: none
 - Files: src/panel/panel-template.js
 - Acceptance: match scores and the Match tab render again. Confirmed by comparing the panel CSS with commit 62215f0 (done in `30a033b`). The v1.0.1 zip does not include this fix.
+
+### T-041: Build the intelligent autofill engine
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: none
+- Files: src/core/field-rules.js, src/core/options.js, src/core/autofill-report.js, src/content/form-scanner.js, src/content/autofill-interaction.js, src/content/dom-fill.js, src/content/index.js, src/panel/render.js, src/background/service-worker.js, test/
+- Acceptance: the existing Autofill button fills native and custom controls through real DOM interaction, framework-compatible text entry is verified, confirmed answers handle radio/checkbox choices, multi-select and date controls are covered, dynamic fields are rescanned once, repeated profile records are mapped safely, unsupported fields become NEEDS_REVIEW, no control is submitted, 109+ tests pass, and the extension builds.
+
+### T-042: Add the Apply-tab autofill checklist
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-041
+- Files: src/core/autofill-ai.js, src/core/autofill-report.js, src/background/gemini-client.js, src/background/service-worker.js, src/content/dom-fill.js, src/content/index.js, src/panel/panel-template.js, src/panel/panel.js, src/panel/render.js, test/autofill-ai.test.js, test/autofill-report.test.js
+- Acceptance: the Apply tab shows one todo item per detected application field, pending items show a buffer animation, completed items show success, failed/unsupported items show a clear status, the completion rate updates after verification, Gemini BYOK is used only for ambiguous non-sensitive fields, no answer is submitted, 119+ tests pass, and the extension builds.
+
+### T-043: Fix Apply-tab undefined report crashes and expose Gemini API key setup
+- Status: done
+- Priority: P0
+- Origin: confirmed
+- Depends on: T-042
+- Files: src/panel/panel.js, src/panel/panel-template.js, src/panel/render.js, src/options/options.js, extension/options.html, src/core/field-rules.js, src/core/matching.js, src/core/skill-gap.js, src/core/draft.js, test/
+- Acceptance: the Apply tab opens without an undefined `length` error, partial/legacy profiles do not crash profile and report rendering, the Gemini API-key state and Set/Change API key button are visible in the Apply tab, the Options page explains both autofill and outreach AI usage, 120+ tests pass, and the extension builds.
+
+### T-044: Add low-cost local RAG for autofill answers
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-041, T-043
+- Files: src/core/autofill-ai.js, src/core/autofill-rag.js, src/content/field-dom.js, src/content/form-scanner.js, src/content/dom-fill.js, src/background/gemini-client.js, test/autofill-rag.test.js, test/autofill-ai.test.js
+- Acceptance: a BM25-style local retriever selects only the most relevant resume, job, learned-answer and nearby DOM chunks for one ambiguous field, the Gemini prompt stays bounded, learned answers and native option lists are considered, sensitive fields remain blocked, one AI call is used per unresolved field with a low output limit, 120+ tests pass, and the extension builds.
+
+### T-045: Fix Indeed learned-field saves in cross-frame application pages
+- Status: in-progress
+- Priority: P0
+- Origin: confirmed
+- Depends on: T-019
+- Files: src/core/options.js, src/shared/learned-store.js, src/background/service-worker.js, test/options.test.js
+- Acceptance: live null/placeholder custom options do not throw in matchOption, learned-field writes fall back to the background when Chrome storage is unavailable in an iframe, a real Indeed Smart Apply form is reloaded and field changes save, 120+ tests pass, and the extension builds.
+
+### T-046: Advance paginated application forms safely
+- Status: in-progress
+- Priority: P0
+- Origin: confirmed
+- Depends on: T-041
+- Files: src/content/dom-fill.js, src/content/form-scanner.js, src/core/autofill-report.js, src/panel/panel.js, test/
+- Acceptance: the autofill engine detects Next, Continue, Save and Continue, Proceed and similar navigation buttons, fills new fields after each page transition, never clicks Submit/Apply/Finish, stops after 6 pages or when no new page/fields appear, and new fields update the Apply checklist and completion rate.

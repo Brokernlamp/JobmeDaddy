@@ -20,7 +20,21 @@ Resume parsing accuracy on varied resumes is unverified. Multi-column PDFs may m
 
 Cross-frame writes to `learnedFields` can race, because each frame runs its own write queue (T-019).
 
-React-select comboboxes are not learned, and committing a value on option click is unverified.
+React-select and other custom dropdowns use generic ARIA/DOM patterns; live portal markup is not yet verified. Committing a value depends on the portal rendering an accepted displayed value or a selected ARIA state.
+
+The intelligent autofill engine has unit coverage but needs live Chrome fixture checks for Workday-style custom dropdowns, React/Angular controlled inputs, radio/checkbox answers, multi-select fields, date pickers, dynamic forms and repeated sections (T-041).
+
+The Apply-tab checklist and Gemini fallback need live Chrome verification on one real application form. Spinner timing, completion-rate updates, and custom dropdown answers must be checked on a controlled fixture or live portal (T-042).
+
+The Gemini key is available from the Apply tab and Options page, but live Gemini answer quality and custom-dropdown verification still require Chrome testing (T-043).
+
+The Indeed Smart Apply iframe exposes no `chrome.storage.local` or `chrome.runtime` in the page context. JobMeDaddy's content-script learned-field fallback routes writes to the background when storage is missing; a real user edit and reload still need Chrome verification (T-045).
+
+Learned-field writes now route through the MV3 background queue, but real simultaneous top-frame and Smart Apply iframe writes still need one live reload check (T-045).
+
+Multi-page Oracle/Dell forms are detected by Next/Continue/Save-and-Continue patterns, but live section navigation and Submit exclusion still need a real apply-form check (T-046).
+
+The local BM25-style RAG is unit-tested but live answer quality, retrieval relevance and API cost still need one real application-form check (T-044).
 
 Workday is not supported (T-028).
 

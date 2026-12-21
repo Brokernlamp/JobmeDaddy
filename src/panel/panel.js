@@ -4,7 +4,7 @@ import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl } from '../core/outreach.js';
-import { getListingFilter, getProfile, saveListingFilter, saveProfile } from '../shared/storage.js';
+import { getGeminiApiKey, getListingFilter, getProfile, saveListingFilter, saveProfile } from '../shared/storage.js';
 import { confirmLearned, deleteLearned, editLearned, getLearnedFields } from '../shared/learned-store.js';
 import { deleteApplication, getApplications, recordApplied, updateApplicationStatus } from '../shared/applications-store.js';
 import { el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
@@ -47,6 +47,7 @@ export function createPanel() {
   const $ = (id) => root.getElementById(id);
   const tab = root.querySelector('.tab');
   let isOpen = false;
+  let selectedTab = null;
   let ranked = { href: '', listing: null, sorted: false };
   // The search-results filter, kept in chrome.storage.local so it applies on the next results page too.
   let listingFilter = { ...DEFAULT_LISTING_FILTER };
@@ -63,6 +64,13 @@ export function createPanel() {
     $('status').hidden = !message;
   }
 
+  function renderApplicationTodo(todo = [], busy = false) {
+    applicationTodo = Array.isArray(todo) ? todo : [];
+    $('fill-report').replaceChildren(...reportNodes({ todo, busy }));
+    $('fill-report').hidden = applicationTodo.length === 0;
+    updateApplyCard();
+  }
+
   // The score also shows on the tab, so it stays visible while the panel is tucked away.
   function setTabScore(score) {
     $('tab-label').textContent = score === null ? 'JobMeDaddy' : `JobMeDaddy · ${score}`;
@@ -75,8 +83,9 @@ export function createPanel() {
   }
 
   // The Apply card only shows when it has a tracker or a fill report to show.
+  let applicationTodo = [];
   function updateApplyCard() {
-    $('apply-card').hidden = $('tracker').hidden && $('fill-report').hidden;
+    $('apply-card').hidden = false;
   }
 
   let learnedFilter = 'all';
@@ -155,9 +164,12 @@ export function createPanel() {
     try {
       const profile = await getProfile();
       $('resume-status').textContent = profile
-        ? `Resume: ${profile.contact.fullName || 'parsed'} (${profile.skills.length} skills)`
+        ? `Resume: ${profile.contact?.fullName || 'parsed'} (${Array.isArray(profile.skills) ? profile.skills.length : 0} skills)`
         : 'No resume yet. Click Re-upload resume to add one.';
       $('resume-status').className = profile ? 'status ok' : 'status warn';
+      const aiKey = await getGeminiApiKey();
+      $('ai-settings-status').textContent = aiKey ? 'Gemini AI: configured' : 'Gemini AI: not configured';
+      $('configure-ai').textContent = aiKey ? 'Change API key' : 'Set API key';
       $('autofill').disabled = !profile;
       $('autofill-hint').hidden = !!profile;
       $('rank').disabled = !profile;
@@ -166,20 +178,27 @@ export function createPanel() {
 
       const { job } = await send({ type: 'SCAN' });
       const isListing = job?.kind === 'listing';
-      const hasJob = !!job && job.kind === 'job' && job.pageText.length >= MIN_JOB_TEXT;
+      const hasJob =
+        !!job &&
+        job.kind === 'job' &&
+        String(job.pageText || job.description || '').length >= MIN_JOB_TEXT;
       const isLinkedInContent = /(^|\.)linkedin\.com$/i.test(location.hostname) && /^\/search\/results\/content/i.test(location.pathname);
 
       if (profile && !$('outreach-keywords').value.trim()) {
-        const defaultRole = profile.experience?.[0]?.title?.trim() || (profile.skills || []).slice(0, 2).join(' ');
+        const experience = Array.isArray(profile.experience) ? profile.experience : [];
+        const skills = Array.isArray(profile.skills) ? profile.skills : [];
+        const defaultRole = experience[0]?.title?.trim() || skills.slice(0, 2).join(' ');
         if (defaultRole) $('outreach-keywords').value = defaultRole;
       }
 
-      if (!hasJob && !isListing) {
-        setActiveTab('outreach');
-      } else if (isLinkedInContent) {
-        setActiveTab('outreach');
-      } else {
-        setActiveTab('match');
+      if (!selectedTab) {
+        if (!hasJob && !isListing) {
+          setActiveTab('outreach', false);
+        } else if (isLinkedInContent) {
+          setActiveTab('outreach', false);
+        } else {
+          setActiveTab('match', false);
+        }
       }
       const contextCard = $('job').closest('.card');
       if (contextCard) contextCard.hidden = !hasJob && !isListing;
@@ -202,6 +221,17 @@ export function createPanel() {
       score.hidden = score.childNodes.length === 0;
       setTabScore(result ? result.score : null);
       await renderTracking();
+
+      try {
+        if (!isListing) {
+          const todoResult = await send({ type: 'AUTOFILL_TODO' });
+          renderApplicationTodo(todoResult.todo || []);
+        } else {
+          renderApplicationTodo([]);
+        }
+      } catch {
+        renderApplicationTodo([]);
+      }
 
       // The sort applies to the page it was run on. A new URL starts again from the page order.
       $('listings-card').hidden = !isListing;
@@ -234,7 +264,12 @@ export function createPanel() {
       resetListings();
       return;
     }
-    const total = ranked.listing.listings.length;
+    const listings = Array.isArray(ranked.listing.listings) ? ranked.listing.listings : [];
+    if (listings.length === 0) {
+      resetListings();
+      return;
+    }
+    const total = listings.length;
     const visible = total - (ranked.listing.hidden || 0);
     const summary = el(
       'p',
@@ -320,10 +355,22 @@ export function createPanel() {
   async function onAutofill() {
     const button = $('autofill');
     button.disabled = true;
-    button.textContent = 'Filling...';
+    button.textContent = 'Scanning...';
+    setStatus('Scanning application and identifying fields...');
+    const busyTodo = applicationTodo.map((item) => ({
+      ...item,
+      status: item.status === 'success' ? 'success' : 'pending',
+    }));
+    renderApplicationTodo(busyTodo, true);
     setError('');
     try {
+      button.textContent = 'Filling & verifying...';
       const { report } = await send({ type: 'AUTOFILL' });
+      setStatus(
+        report.aiUsed
+          ? `Verification complete. AI helped with ${report.aiCount || 1} unresolved field(s).`
+          : 'Verification complete.',
+      );
       $('fill-report').replaceChildren(...reportNodes(report));
       $('fill-report').hidden = false;
       updateApplyCard();
@@ -335,6 +382,7 @@ export function createPanel() {
     } finally {
       button.textContent = AUTOFILL_LABEL;
       button.disabled = false;
+      setStatus('');
     }
   }
 
@@ -529,7 +577,8 @@ export function createPanel() {
   }
 
   const tabButtons = [...root.querySelectorAll('[role="tab"]')];
-  function setActiveTab(name) {
+  function setActiveTab(name, remember = true) {
+    if (remember) selectedTab = name;
     for (const btn of tabButtons) {
       const selected = btn.dataset.tab === name;
       btn.setAttribute('aria-selected', String(selected));
@@ -576,6 +625,9 @@ export function createPanel() {
   $('filter-applied').addEventListener('change', onFilterChange);
   $('filter-reset').addEventListener('click', onFilterReset);
   $('reupload').addEventListener('click', () => {
+    send({ type: 'OPEN_OPTIONS' }).catch((error) => setError(error.message));
+  });
+  $('configure-ai').addEventListener('click', () => {
     send({ type: 'OPEN_OPTIONS' }).catch((error) => setError(error.message));
   });
   $('search-linkedin-custom').addEventListener('click', () => {

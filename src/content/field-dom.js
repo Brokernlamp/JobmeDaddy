@@ -87,7 +87,12 @@ export function fieldLabel(el, doc) {
     parts.push(doc.getElementById(id)?.innerText || '');
   }
   parts.push(el.getAttribute('aria-label') || '', el.getAttribute('placeholder') || '');
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  const unique = [];
+  for (const part of parts) {
+    const clean = String(part || '').replace(/\s+/g, ' ').trim();
+    if (clean && !unique.some((existing) => existing.toLowerCase() === clean.toLowerCase())) unique.push(clean);
+  }
+  return unique.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -103,6 +108,10 @@ export function describeField(el, doc) {
     tag: el.tagName.toLowerCase(),
     autocomplete: el.autocomplete,
     required: isRequired(el, rawLabel),
+    context: [
+      contextText(el),
+      ...(el.getAttribute?.('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.innerText || ''),
+    ].filter(Boolean).join(' ').slice(0, 500),
   };
 }
 

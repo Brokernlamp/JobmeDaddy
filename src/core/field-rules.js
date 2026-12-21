@@ -14,6 +14,8 @@ const NEVER_FILL = [
   { re: /date of birth|\bdob\b|social security|\bssn\b|national id/i, reason: 'personal identifier' },
   { re: /visa|sponsorship|work authori[sz]ation|authori[sz]ed to work|eligib(le|ility) to work/i, reason: 'work authorization' },
   { re: /password|captcha/i, reason: 'security field' },
+  { re: /terms and conditions|privacy (policy|notice)|consent|agreement|attest|declaration/i, reason: 'legal agreement' },
+  { re: /\bhoney[-_\s]*pot\b|\bhoneypot\b|hidden trap/i, reason: 'hidden trap field' },
 ];
 
 // Matched against normalized text (see normalizeLabel), so the anchors below see plain words, e.g. "first name".
@@ -21,22 +23,30 @@ const NEVER_FILL = [
 export const PROFILE_RULES = [
   { key: 'firstName', re: /first\s*name|given\s*name|^first$/ },
   { key: 'lastName', re: /last\s*name|family\s*name|surname|^last$/ },
-  { key: 'fullName', re: /^((full|legal|your)\s+)?name$/ },
+  { key: 'fullName', re: /\b(full|legal)\s+name\b|^((your)\s+)?name$/ },
   { key: 'email', re: /e\s?mail/ },
   { key: 'phone', re: /phone|mobile|telephone/ },
   { key: 'linkedin', re: /linkedin/ },
   { key: 'github', re: /github/ },
   { key: 'website', re: /website|portfolio|personal (site|url)/ },
   { key: 'location', re: /^(current\s+)?(city|location)\b|where are you (based|located)/ },
+  { key: 'address', re: /\b(street|mailing|home)\s*(address)\b|^address\b|^address line\b/i },
+  { key: 'postalCode', re: /\b(postal|zip)(\s*code)?\b|^zip$/i },
+  { key: 'state', re: /^(state|province|region)\b|state or province/i },
+  { key: 'country', re: /^country\b|country of (residence|location)/i },
   { key: 'company', re: /(current|most recent|present) (company|employer)|^(company|employer)( name)?$/ },
+  { key: 'previousCompany', re: /(previous|former|past)\s+(company|employer)/ },
   { key: 'title', re: /(current|most recent|present) (job )?(title|role)|^(current )?(job )?title$/ },
-  { key: 'school', re: /^school\b|university|college/ },
-  { key: 'degree', re: /^(highest )?degree( (type|level|name))?$/ },
+  { key: 'school', re: /^school\b|university|college|institute attended/ },
+  { key: 'degree', re: /^(highest )?degree( (type|level|name))?$|education level|level of education|highest level of education/ },
+  { key: 'field', re: /field of study|major|area of study/ },
   { key: 'graduationYear', re: /graduation year|year of graduation|grad(uation)? (date|year)/ },
+  { key: 'yearsExperience', re: /\byears?( of)? experience\b|total experience|experience (years|level)\b/ },
+  { key: 'skills', re: /\b(skills|technologies|technical expertise)\b/ },
 ];
 
 /** Profile keys that describe one history entry. A second field with the same key is not filled from the same entry. */
-export const REPEATABLE_KEYS = new Set(['company', 'title', 'school', 'degree', 'graduationYear']);
+export const REPEATABLE_KEYS = new Set(['company', 'title', 'school', 'degree', 'field', 'graduationYear']);
 
 /** Lowercases, drops "*", ":" and brackets, and turns "_" and "-" into spaces, so "first_name" reads as "first name". */
 export function normalizeLabel(text) {
@@ -104,10 +114,13 @@ function findRule(text) {
 }
 
 /** Returns the profile value for a key, or '' when the profile has nothing for it. */
-export function profileValue(profile, key) {
-  const contact = profile.contact || {};
-  const firstJob = (profile.experience || [])[0] || {};
-  const firstSchool = (profile.education || [])[0] || {};
+export function profileValue(profile, key, index = 0) {
+  const safeProfile = profile && typeof profile === 'object' ? profile : {};
+  const contact = safeProfile.contact || {};
+  const experience = Array.isArray(safeProfile.experience) ? safeProfile.experience : [];
+  const education = Array.isArray(safeProfile.education) ? safeProfile.education : [];
+  const job = experience[Math.max(0, Number(index) || 0)] || {};
+  const school = education[Math.max(0, Number(index) || 0)] || {};
   const values = {
     firstName: contact.firstName,
     lastName: contact.lastName,
@@ -118,12 +131,25 @@ export function profileValue(profile, key) {
     github: contact.github,
     website: contact.website,
     location: contact.location,
-    company: firstJob.company,
-    title: firstJob.title,
-    school: firstSchool.school,
-    degree: firstSchool.degree,
-    graduationYear: firstSchool.graduationYear,
-    summary: profile.summary,
+    address: contact.address,
+    postalCode: contact.postalCode || contact.zip,
+    state: contact.state,
+    country: contact.country,
+    previousCompany: '',
+    company: job.company,
+    title: job.title,
+    school: school.school,
+    degree: school.degree,
+    field: school.field,
+    graduationYear: school.graduationYear,
+    yearsExperience: safeProfile.yearsOfExperience,
+    skills: [
+      ...new Set([
+        ...(Array.isArray(safeProfile.skills) ? safeProfile.skills : []),
+        ...(Array.isArray(safeProfile.detectedSkills) ? safeProfile.detectedSkills : []),
+      ]),
+    ].join(', '),
+    summary: safeProfile.summary,
   };
   return String(values[key] || '').trim();
 }

@@ -3,7 +3,7 @@
 import { readJobJsonLd } from './generic.js';
 import { isListingPage } from './listings.js';
 
-const MIN_FIELDS = 3;
+const MIN_FIELDS = 2;
 const JOB_URL = /(job|career|apply|application|recruit|hiring|position|opening|vacanc|requisition|greenhouse|lever|workday|ashby|smartrecruiters|icims|taleo|jobvite|workable)/i;
 const JOB_TEXT = /\b(job application|application form|apply for|apply now|careers?|job openings?)\b/i;
 const RESUME_FIELD = /resume|\bcv\b|curriculum/i;
@@ -17,7 +17,8 @@ const SKIPPED_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'ima
 export function isApplicationPage(signals) {
   // Login and sign-up pages also have many fields, so a password field rules them out.
   if (signals.hasPassword) return false;
-  if (signals.fieldCount < MIN_FIELDS) return false;
+  if (signals.fieldCount < 1) return false;
+  if (signals.fieldCount < MIN_FIELDS && !JOB_URL.test(signals.url)) return false;
   return signals.hasJobPostingJsonLd || signals.hasResumeField || JOB_URL.test(signals.url) || JOB_TEXT.test(signals.title);
 }
 
@@ -27,9 +28,19 @@ function isVisible(element) {
 
 function countFields(doc) {
   return [...doc.querySelectorAll(FIELD_SELECTOR)].filter((element) => {
-    if (element.closest('jobmedaddy-panel') || !isVisible(element)) return false;
-    if (element.tagName !== 'INPUT') return true;
-    return !SKIPPED_INPUT_TYPES.has((element.type || '').toLowerCase());
+    if (element.closest('jobmedaddy-panel')) return false;
+    if (element.tagName !== 'INPUT') return isVisible(element);
+    const type = (element.type || '').toLower();
+    if (SKIPPED_INPUT_TYPES.has(type)) {
+      if (type === 'checkbox' || type === 'radio') {
+        return Boolean(element.labels?.length || element.closest('label'));
+      }
+      return false;
+    }
+    if (!isVisible(element)) return false;
+    const nameId = `${element.name || ''} ${element.id || ''} ${element.getAttribute('aria-label') || ''}`;
+    if (/honey[-_\s]*pot|honeypot|hidden trap/i.test(nameId)) return false;
+    return true;
   }).length;
 }
 

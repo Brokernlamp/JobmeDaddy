@@ -9,10 +9,13 @@ function skillKeys(names) {
 
 /** Skills the resume text mentions that the skills list does not include. */
 export function unlistedResumeSkills(profile) {
-  const listed = skillKeys([...(profile.skills || []), ...(profile.detectedSkills || [])]);
+  const listed = skillKeys([
+    ...(Array.isArray(profile.skills) ? profile.skills : []),
+    ...(Array.isArray(profile.detectedSkills) ? profile.detectedSkills : []),
+  ]);
   const text = [
     profile.summary,
-    ...(profile.experience || []).flatMap((entry) => [entry.title, ...(entry.bullets || [])]),
+    ...(Array.isArray(profile.experience) ? profile.experience : []).flatMap((entry) => [entry.title, ...(Array.isArray(entry.bullets) ? entry.bullets : [])]),
   ].filter(Boolean).join('\n');
   return extractSkills(text).filter((skill) => !listed.has(skill.key));
 }
@@ -32,7 +35,7 @@ export function splitSkillGaps(profile, unlisted) {
 
 /** Returns a copy of the profile with the given skills appended. Skips any that are already listed (case-insensitive). */
 export function addSkills(profile, names) {
-  const skills = [...(profile.skills || [])];
+  const skills = [...(Array.isArray(profile.skills) ? profile.skills : [])];
   const listed = skillKeys(skills);
   for (const name of names || []) {
     const skill = canonicalSkill(name);

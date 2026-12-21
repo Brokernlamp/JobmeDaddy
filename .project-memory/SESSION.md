@@ -5,26 +5,48 @@ Latest session handoff. The summary is set with `devkit-ai memory update --summa
 ## Summary
 
 <!-- devkit:begin session-summary -->
-Fixed duplicate Glassdoor badge bars by keeping only outermost listing card nodes; 107 tests pass and release zip v1.0.2 is rebuilt.
+Fixed Apply-tab reset by preserving explicit tab selection across refresh; live Dell scan now returns only Email Address and excludes honeypots/terms; added direct /apply/ panel auto-open fallback; 132 tests pass and dist rebuild succeeds
 <!-- devkit:end session-summary -->
 
 ## Changed files
 
 <!-- devkit:begin changed-files -->
-- `extension/manifest.json`
-- `src/adapters/generic.js`
-- `src/adapters/index.js`
+- `extension/options.html`
+- `src/adapters/application-form.js`
 - `src/adapters/listings.js`
 - `src/adapters/sites.js`
+- `src/background/gemini-client.js`
+- `src/background/service-worker.js`
+- `src/content/dom-fill.js`
+- `src/content/field-dom.js`
 - `src/content/index.js`
-- `src/core/job-text.js`
+- `src/content/learn.js`
+- `src/core/draft.js`
+- `src/core/field-rules.js`
 - `src/core/matching.js`
+- `src/core/options.js`
+- `src/core/skill-gap.js`
+- `src/options/options.js`
+- `src/panel/panel-template.js`
+- `src/panel/panel.js`
+- `src/panel/render.js`
+- `src/shared/learned-store.js`
 - `test/application-form.test.js`
-- `test/generic.test.js`
-- `test/job-text.test.js`
-- `test/listing-rank.test.js`
+- `test/field-rules.test.js`
+- `test/learned-store.test.js`
+- `test/options.test.js`
 - `.github/`
 - `brag-output-2026-12-21-124857/`
+- `src/content/autofill-interaction.js`
+- `src/content/form-scanner.js`
+- `src/core/autofill-ai.js`
+- `src/core/autofill-rag.js`
+- `src/core/autofill-report.js`
+- `test/autofill-ai.test.js`
+- `test/autofill-interaction.test.js`
+- `test/autofill-pagination.test.js`
+- `test/autofill-rag.test.js`
+- `test/autofill-report.test.js`
 <!-- devkit:end changed-files -->
 
 ## Current work

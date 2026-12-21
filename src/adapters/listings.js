@@ -46,7 +46,7 @@ const SITES = [
     read(node) {
       const anchor = node.querySelector('a[data-jk], a[href*="/viewjob"], a[href*="/rc/clk"], a[href*="/jobs/view/"]');
       return {
-        key: anchor?.dataset.jk || '',
+        key: anchor?.dataset.jk || anchor?.href || '',
         url: anchor?.href || '',
         title: firstLine(node.querySelector('h2.jobTitle, h2 a, h3.jobTitle, h2, [data-testid="jobTitle"], [id^="jobTitle"]')),
         company: firstLine(node.querySelector('[data-testid="company-name"], [data-testid="inlineHeader-companyName"], [data-company-name], .companyName')),
@@ -75,12 +75,14 @@ const SITES = [
       return [...new Set(nodes)];
     },
     read(node, index) {
-      const anchor = node.querySelector('a[href]');
+      const anchor =
+        node.querySelector('a[href*="/job-listing"], a[href*="/partner/jobListing"]') ||
+        node.querySelector('a[href]');
       return {
         key: node.getAttribute('data-job-id') || anchor?.href || `glassdoor-${index}`,
         url: anchor?.href || '',
-        title: firstLine(node.querySelector('[data-test="job-title"], [data-test="jobTitle"], h2, h3, a[href]')),
-        company: firstLine(node.querySelector('[data-test="employer-name"], [data-test="employerName"], [class*="EmployerProfile" i], [class*="employer" i]')),
+        title: firstLine(node.querySelector('[data-test="job-title"], [data-test="jobTitle"], h2, h3, a[href*="/job-listing"], a[href*="/partner/jobListing"]')),
+        company: firstLine(node.querySelector('[data-test="employer-name"], [data-test="employerName"], [class*="EmployerProfile" i], [class*="employer" i], a[href*="/Overview/"]')),
         experience: '',
         salary: firstLine(node.querySelector('[data-test*="salary" i], [class*="salary" i]')),
         location: firstLine(node.querySelector('[data-test*="location" i], [class*="location" i]')),
