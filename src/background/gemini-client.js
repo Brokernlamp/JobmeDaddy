@@ -1,13 +1,19 @@
 // Runs ONLY inside the background service worker.
 // Keeps the user's Gemini API key out of job portal content scripts.
-import { getGeminiApiKey } from '../shared/storage.js';
+import { getAutofillAiCache, getGeminiApiKey, saveAutofillAiCache } from '../shared/storage.js';
 import { saveMarketFilters } from '../shared/outreach-store.js';
 import {
   buildQueriesPrompt,
   fallbackMarketProfile,
   parseMarketFiltersResponse,
 } from '../core/gemini.js';
-import { buildAutofillAnswerPrompt, parseAutofillAnswer } from '../core/autofill-ai.js';
+import {
+  buildAutofillAnswerPrompt,
+  buildAutofillBatchPrompt,
+  normalizeAutofillCacheKey,
+  parseAutofillAnswer,
+  parseAutofillBatchAnswer,
+} from '../core/autofill-ai.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
@@ -63,5 +69,54 @@ export async function resolveAutofillField({ profile, job, field, learned = [] }
     return { answer: parseAutofillAnswer(raw), usedAi: true };
   } catch {
     return { answer: '', usedAi: false };
+  }
+}
+
+export async function resolveAutofillFields({ profile, job, fields = [], learned = [] }) {
+  const usable = (Array.isArray(fields) ? fields : []).slice(0, 20);
+  if (!usable.length) return { answers: {}, usedAi: false, fromCache: 0 };
+
+  const cache = await getAutofillAiCache();
+  const now = Date.now();
+  const answers = {};
+  let fromCache = 0;
+  const unresolved = [];
+
+  for (const field of usable) {
+    const key = normalizeAutofillCacheKey(field);
+    if (!key) continue;
+    const cached = cache[key];
+    if (cached?.answer && Number(cached.updatedAt || 0) + 1000 * 60 * 60 * 24 * 90 > now) {
+      answers[field.id] = cached.answer;
+      fromCache += 1;
+    } else {
+      unresolved.push(field);
+    }
+  }
+
+  if (!unresolved.length) return { answers, usedAi: false, fromCache };
+
+  const apiKey = await getGeminiApiKey();
+  if (!apiKey) return { answers, usedAi: false, fromCache };
+
+  try {
+    const raw = await callGemini(
+      apiKey,
+      buildAutofillBatchPrompt({ profile, job, fields: unresolved, learned }),
+      6500,
+      256,
+    );
+    const parsed = parseAutofillBatchAnswer(raw);
+    for (const [id, answer] of Object.entries(parsed)) {
+      const field = unresolved.find((item) => item.id === id);
+      if (!field || !answer) continue;
+      answers[id] = answer;
+      const key = normalizeAutofillCacheKey(field);
+      if (key) cache[key] = { answer, updatedAt: now };
+    }
+    await saveAutofillAiCache(cache);
+    return { answers, usedAi: Object.keys(parsed).length > 0, fromCache };
+  } catch {
+    return { answers, usedAi: false, fromCache };
   }
 }

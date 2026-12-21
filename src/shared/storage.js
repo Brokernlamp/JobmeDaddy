@@ -55,6 +55,18 @@ export async function saveGeminiApiKey(key) {
   await chrome.storage.local.set({ [GEMINI_KEY]: clean });
 }
 
+const AUTOFILL_AI_CACHE_KEY = 'autofillAiCache';
+
+export async function getAutofillAiCache() {
+  const { [AUTOFILL_AI_CACHE_KEY]: cache = {} } =
+    await chrome.storage.local.get(AUTOFILL_AI_CACHE_KEY);
+  return cache && typeof cache === 'object' ? cache : {};
+}
+
+export async function saveAutofillAiCache(cache) {
+  await chrome.storage.local.set({ [AUTOFILL_AI_CACHE_KEY]: cache || {} });
+}
+
 /** Reads a File into base64 without building one huge string per byte. */
 export async function fileToBase64(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());

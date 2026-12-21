@@ -9,7 +9,7 @@ import {
   recordLearnedValue,
 } from '../shared/learned-store.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
-import { generateLinkedInQueries, resolveAutofillField } from './gemini-client.js';
+import { generateLinkedInQueries, resolveAutofillField, resolveAutofillFields } from './gemini-client.js';
 import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
 import { buildGmailComposeUrl } from '../core/outreach.js';
 import { mergeAutofillReports } from '../core/autofill-report.js';
@@ -132,6 +132,15 @@ async function handle(message, sender) {
       profile: message.profile,
       job: message.job,
       field: message.field,
+      learned: message.learned,
+    });
+  }
+
+  if (message.type === 'AI_AUTOFILL_FIELDS') {
+    return resolveAutofillFields({
+      profile: message.profile,
+      job: message.job,
+      fields: message.fields,
       learned: message.learned,
     });
   }
