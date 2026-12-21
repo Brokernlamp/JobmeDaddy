@@ -5,18 +5,17 @@ Latest session handoff. The summary is set with `devkit-ai memory update --summa
 ## Summary
 
 <!-- devkit:begin session-summary -->
-Added batched unresolved-field Gemini fallback, 90-day answer cache, and optional Chrome Gemini Nano; live Dell probe shows only Email Address and Nano is downloadable
+Fixed live Dell runtime crash by replacing element.type.toLower with String(element.type).toLowerCase, corrected date input toLowerCase, and allowed explicit apply pages with one real field; 136 tests pass
 <!-- devkit:end session-summary -->
 
 ## Changed files
 
 <!-- devkit:begin changed-files -->
-- `src/background/gemini-client.js`
-- `src/background/service-worker.js`
+- `src/adapters/application-form.js`
 - `src/content/dom-fill.js`
-- `src/core/autofill-ai.js`
-- `src/shared/storage.js`
-- `test/autofill-ai.test.js`
+- `src/content/field-dom.js`
+- `src/content/form-scanner.js`
+- `test/application-form.test.js`
 - `.github/`
 - `brag-output-2026-12-21-124857/`
 <!-- devkit:end changed-files -->

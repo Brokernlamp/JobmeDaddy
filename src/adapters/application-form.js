@@ -30,7 +30,7 @@ function countFields(doc) {
   return [...doc.querySelectorAll(FIELD_SELECTOR)].filter((element) => {
     if (element.closest('jobmedaddy-panel')) return false;
     if (element.tagName !== 'INPUT') return isVisible(element);
-    const type = (element.type || '').toLower();
+    const type = String(element.type || '').toLowerCase();
     if (SKIPPED_INPUT_TYPES.has(type)) {
       if (type === 'checkbox' || type === 'radio') {
         return Boolean(element.labels?.length || element.closest('label'));
@@ -55,7 +55,11 @@ function hasResumeUpload(doc) {
 /** Reads the page signals and applies isApplicationPage. Cheap checks run first, so ordinary pages exit early. */
 export function looksLikeApplicationPage(location, doc) {
   const fieldCount = countFields(doc);
-  if (fieldCount < MIN_FIELDS) return false;
+  if (fieldCount < 1) return false;
+  const explicitApplyContext =
+    /\/(apply|application)(?:\/|$)/i.test(location.pathname || location.href || '') ||
+    JOB_TEXT.test(`${doc.title || ''} ${doc.body?.innerText || ''}`.slice(0, 3000));
+  if (fieldCount < MIN_FIELDS && !explicitApplyContext) return false;
   const hasPassword = !!doc.querySelector('input[type="password"]');
   if (hasPassword) return false;
   // Search results with a keyword box are listings, not application forms.

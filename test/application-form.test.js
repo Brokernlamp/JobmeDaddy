@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isApplicationPage } from '../src/adapters/application-form.js';
+import { isApplicationPage, looksLikeApplicationPage } from '../src/adapters/application-form.js';
 import { glassdoor, indeed } from '../src/adapters/sites.js';
 import { scrapeJob } from '../src/adapters/index.js';
 
@@ -12,6 +12,32 @@ test('isApplicationPage accepts a job URL with enough fields', () => {
 
 test('isApplicationPage accepts an explicit apply URL with one real field', () => {
   assert.equal(isApplicationPage({ ...base, url: 'https://careers.acme.com/job/123/apply/email', fieldCount: 1 }), true);
+});
+
+test('application scan tolerates malformed or function-like input type values', () => {
+  const element = {
+    tagName: 'INPUT',
+    type: () => 'text',
+    name: 'email',
+    id: 'email',
+    labels: null,
+    closest: () => null,
+    getClientRects: () => [{}],
+    getAttribute: () => null,
+  };
+  const doc = {
+    title: 'Job application form',
+    body: { innerText: 'Email Address' },
+    querySelector: () => null,
+    querySelectorAll: (selector) => {
+      if (selector === 'input, textarea, select') return [element];
+      return [];
+    },
+  };
+  assert.equal(looksLikeApplicationPage(
+    { href: 'https://careers.acme.com/job/123/apply', hostname: 'careers.acme.com' },
+    doc,
+  ), true);
 });
 
 test('isApplicationPage accepts a resume upload or JobPosting JSON-LD without a job URL', () => {

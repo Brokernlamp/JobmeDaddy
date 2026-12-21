@@ -15,12 +15,12 @@ In progress or blocked:
 
 <!-- devkit:begin git-snapshot -->
 - Branch: phase-3-automation
-- Latest commit: 8347129
-- Uncommitted changes: 8
+- Latest commit: e6ba778
+- Uncommitted changes: 7
 - Recent commits:
+  - e6ba778 perf: batch and cache autofill AI answers
   - 8347129 feat: add intelligent phase 3 autofill
   - 84bd910 fix: prevent duplicate Glassdoor listing badges
   - bd47164 docs: update project memory for v1.0.2
   - a557ba1 chore: release v1.0.2
-  - c1f2f3b Add Glassdoor scoring, form auto-detect, outreach and memory drop
 <!-- devkit:end git-snapshot -->

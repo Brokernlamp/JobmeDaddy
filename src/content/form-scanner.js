@@ -54,7 +54,7 @@ export function scanApplicationControls(doc) {
     if (!isVisibleControl(el)) return false;
     if (el.tagName === 'OPTION' || el.tagName === 'OPTGROUP') return false;
     if (el.tagName === 'INPUT') {
-      const type = (el.type || 'text').toLowerCase();
+      const type = String(el.type || 'text').toLowerCase();
       if (EXCLUDED_TYPES.has(type) && type !== 'radio' && type !== 'checkbox') return false;
       if (type === 'radio' || type === 'checkbox') return false;
       const trapText = `${el.name || ''} ${el.id || ''} ${el.getAttribute?.('aria-label') || ''} ${el.placeholder || ''}`;

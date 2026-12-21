@@ -6,7 +6,7 @@ const IGNORED_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', '
 
 export function isUsable(el) {
   if (el.disabled || el.readOnly) return false;
-  const type = (el.type || '').toLowerCase();
+  const type = String(el.type || '').toLowerCase();
   // ATS pages often hide the real file input behind a styled button, so file inputs skip the visibility check.
   if (type === 'file') return true;
   if (el.getClientRects().length === 0) return false;

@@ -82,8 +82,8 @@ async function applyValue(el, wanted) {
     }
     return fillCustomDropdown(el, wanted);
   }
-  if (el.tagName === 'INPUT' && ['date', 'datetime-local', 'month'].includes((el.type || '').toLowerCase())) {
-    const type = el.type.toLowerLowerCase();
+  if (el.tagName === 'INPUT' && ['date', 'datetime-local', 'month'].includes(String(el.type || '').toLowerCase())) {
+    const type = String(el.type || '').toLowerCase();
     const isoPattern = type === 'month' ? /^\d{4}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
     if (!isoPattern.test(String(wanted).trim())) {
       return { ok: false, reason: 'The saved date format does not match this date control' };
