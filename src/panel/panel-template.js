@@ -373,6 +373,9 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .todo-item.todo-needs_review { background: #FFF7ED; border-left: 3px solid #f97316; padding-left: 6px; border-radius: 4px; }
 .todo-item.todo-success { background: #F0FDF4; border-left: 3px solid #16a34a; padding-left: 6px; border-radius: 4px; }
 .todo-item.todo-failed { background: #FEF2F2; border-left: 3px solid #dc2626; padding-left: 6px; border-radius: 4px; }
+.todo-item.todo-jump { cursor: pointer; }
+.todo-item.todo-jump:hover, .todo-item.todo-jump:focus-visible { background: #FFEDD5; outline: none; }
+.todo-jump-hint { display: block; color: #C2410C; font-weight: 600; }
 .todo-skipped .todo-marker { background: #E2E8F0; color: #475569; }
 .todo-spinner { flex: 0 0 18px; width: 18px; height: 18px; border: 2px solid #E2E8F0; border-top-color: var(--color-primary); border-radius: 50%; animation: spin 800ms linear infinite; }
 .fill-ring { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 14px; }

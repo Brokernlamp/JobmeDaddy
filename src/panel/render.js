@@ -143,7 +143,7 @@ function reportSection(title, items, open) {
   return node;
 }
 
-export function renderAutofillTodo(items = [], busy = false) {
+export function renderAutofillTodo(items = [], busy = false, onFocus = null) {
   if (!Array.isArray(items) || items.length === 0) return [];
   const completed = items.filter((item) => item.status === 'success').length;
   const rate = Math.round((completed / items.length) * 100);
@@ -160,7 +160,8 @@ export function renderAutofillTodo(items = [], busy = false) {
 
   const list = el('ul', '', 'todo-list');
   for (const item of items) {
-    const row = el('li', '', `todo-item todo-${item.status || 'pending'}`);
+    const jumpable = Boolean(onFocus) && item.status === 'needs_review';
+    const row = el('li', '', `todo-item todo-${item.status || 'pending'}${jumpable ? ' todo-jump' : ''}`);
     const marker = el('span', '', 'todo-marker');
     marker.setAttribute('role', 'img');
     if (item.status === 'filling' || (busy && item.status === 'pending')) {
@@ -184,14 +185,26 @@ export function renderAutofillTodo(items = [], busy = false) {
     const text = el('div', '', 'todo-text');
     text.append(el('span', item.label));
     if (item.reason) text.append(el('small', item.reason, 'muted'));
+    if (jumpable) {
+      text.append(el('small', 'Click to open this field and fill it yourself', 'todo-jump-hint'));
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.addEventListener('click', () => onFocus(item.label));
+      row.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onFocus(item.label);
+        }
+      });
+    }
     row.append(marker, text);
     list.append(row);
   }
   return [progress, list];
 }
 
-export function reportNodes(report) {
-  const todoNodes = renderAutofillTodo(Array.isArray(report?.todo) ? report.todo : [], report?.busy === true);
+export function reportNodes(report, { onFocus = null } = {}) {
+  const todoNodes = renderAutofillTodo(Array.isArray(report?.todo) ? report.todo : [], report?.busy === true, onFocus);
   const aiErrorNodes = [...new Set(Array.isArray(report?.aiErrors) ? report.aiErrors.filter(Boolean) : [])].map((message) => {
     const alert = el(
       'p',
@@ -201,13 +214,13 @@ export function reportNodes(report) {
     alert.setAttribute('role', 'alert');
     return alert;
   });
+  // A field that failed to fill is shown under Needs review, so it is never a separate Failed card.
+  const reviewItems = [...(report.needsReview || []), ...(report.failed || [])];
   const filledCount = report.success?.length ?? ((report.filled || []).length + (report.chatFilled || []).length);
-  const failedCount = report.failed?.length ?? 0;
-  const reviewCount = report.needsReview?.length ?? (((report.review || []).length + (report.chatReview || []).length));
+  const reviewCount = reviewItems.length || (((report.review || []).length + (report.chatReview || []).length));
   const counts = el('div', '', 'report-summary');
   const cells = [
     [filledCount, 'Success'],
-    [failedCount, 'Failed'],
     [reviewCount, 'Needs review'],
     [(report.learned || []).length, 'From saved answers'],
     [(report.drafted || []).length, 'Drafted'],
@@ -223,14 +236,12 @@ export function reportNodes(report) {
     ...(report.chatFilled || []).map((question) => `Chat: "${question}" (typed, press Send yourself)`),
   ];
   const review = [...(report.review || []), ...(report.chatReview || []).map((question) => `Chat: "${question}"`)];
-  const failedDetails = (report.failed || []).map((item) => `${item.label}: ${item.reason}`);
-  const needsReviewDetails = (report.needsReview || []).map((item) => `${item.label}: ${item.reason}`);
+  const needsReviewDetails = reviewItems.map((item) => `${item.label}: ${item.reason}`);
   return [
     ...todoNodes,
     ...aiErrorNodes,
     counts,
     reportSection('Filled', filled, true),
-    reportSection('Failed', failedDetails, failedDetails.length > 0),
     reportSection('Needs review', needsReviewDetails, needsReviewDetails.length > 0),
     reportSection('Needs your input', review, review.length > 0),
     reportSection('Skipped on purpose (sensitive)', (report.skipped || []).map((item) => `${item.label || 'Unlabeled'} (${item.reason})`), false),

@@ -59,6 +59,31 @@ function unpaint(el) {
   painted.delete(el);
 }
 
+const FOCUS_SOURCE = 'jmd-focus-field';
+
+/** Scrolls to and focuses the control for a checklist label. Returns false when this frame does not have it. */
+export function focusLabel(label) {
+  const target = [...(controlsByLabel.get(label) || [])].find((el) => el.isConnected);
+  if (!target) return false;
+  target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  target.focus?.({ preventScroll: true });
+  return true;
+}
+
+/** Asks every iframe on the page to focus the label, for fields that live inside an embedded form. */
+export function focusLabelInFrames(label) {
+  for (const frame of document.querySelectorAll('iframe')) {
+    frame.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    frame.contentWindow?.postMessage({ source: FOCUS_SOURCE, label }, '*');
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (event) => {
+    if (event.data?.source === FOCUS_SOURCE) focusLabel(event.data.label);
+  });
+}
+
 /** Removes every highlight from an earlier run, so each run starts clean. */
 export function clearFieldHighlights() {
   for (const [el, before] of painted) {

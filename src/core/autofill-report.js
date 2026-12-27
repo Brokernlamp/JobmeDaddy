@@ -72,9 +72,10 @@ export function addSuccess(report, label, status = 'SUCCESS') {
   setTodoStatus(report, label, 'success');
 }
 
+/** A field that could not be verified is shown as needs review, so the user checks it by hand. */
 export function addFailed(report, label, reason = 'Could not verify the selected value') {
   report.failed.push({ label: label || 'Unlabeled field', status: 'FAILED', reason });
-  setTodoStatus(report, label, 'failed', reason);
+  setTodoStatus(report, label, 'needs_review', reason);
 }
 
 export function addSkipped(report, label, reason) {

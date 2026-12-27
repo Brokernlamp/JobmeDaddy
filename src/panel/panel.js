@@ -4,6 +4,7 @@ import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { AUTOFILL_PROGRESS_SOURCE, mergeScreenPass } from '../core/autofill-report.js';
+import { focusLabel, focusLabelInFrames } from '../content/field-highlight.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
 import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
 import { getActiveAiConfig, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
@@ -68,9 +69,14 @@ export function createPanel() {
     $('status').hidden = !message;
   }
 
+  // Clicking a needs-review row scrolls to that field in the page and focuses it. Fields inside iframes are reached by message.
+  function focusField(label) {
+    if (!focusLabel(label)) focusLabelInFrames(label);
+  }
+
   function renderApplicationTodo(todo = [], busy = false) {
     applicationTodo = Array.isArray(todo) ? todo : [];
-    $('fill-report').replaceChildren(...reportNodes({ todo, busy }));
+    $('fill-report').replaceChildren(...reportNodes({ todo, busy }, { onFocus: focusField }));
     $('fill-report').hidden = applicationTodo.length === 0;
     if (autofillRunning) recordTickerTransitions(applicationTodo);
     renderFillRing(applicationTodo);
@@ -117,10 +123,11 @@ export function createPanel() {
       return;
     }
     const pageOf = (item) => Number(item.page) || 1;
-    const maxPage = Math.max(1, ...todo.map(pageOf));
+    let current = 1;
     const filling = todo.find((item) => item.status === 'filling');
-    let current = filling ? pageOf(filling) : 1;
-    if (!filling) {
+    if (filling) {
+      current = pageOf(filling);
+    } else {
       const touched = todo.filter((item) => item.status !== 'pending');
       if (touched.length) current = Math.max(...touched.map(pageOf));
     }
@@ -153,9 +160,10 @@ export function createPanel() {
     });
 
     const center = el('div', '', 'fill-ring-center');
+    // The number of wizard pages is unknown up front, so the center shows only the current step's progress.
     center.append(
-      el('span', `Page ${current} / ${maxPage}`, 'fill-ring-page'),
-      el('span', `${done} / ${items.length} fields`, 'fill-ring-count'),
+      el('span', `${done} / ${items.length}`, 'fill-ring-page'),
+      el('span', 'fields on this step', 'fill-ring-count'),
     );
     const wrap = el('div', '', 'fill-ring-wrap');
     wrap.append(svg, center);
@@ -541,7 +549,7 @@ export function createPanel() {
           ? `Verification complete. AI helped with ${report.aiCount || 1} unresolved field(s).`
           : 'Verification complete.',
       );
-      $('fill-report').replaceChildren(...reportNodes(report));
+      $('fill-report').replaceChildren(...reportNodes(report, { onFocus: focusField }));
       $('fill-report').hidden = false;
       recordTickerTransitions(report.todo || []);
       renderFillRing(report.todo || []);
