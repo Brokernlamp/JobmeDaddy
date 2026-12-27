@@ -99,25 +99,33 @@ function titleTokens(text) {
 function hasAdjacentSkill(key, profileIndex) {
   const neighbours = ADJACENT.get(key);
   if (!neighbours) return false;
-  return [...neighbours].some((neighbour) => profileIndex.has(neighbour));
+  for (const neighbour of neighbours) {
+    if (profileIndex.has(neighbour)) return true;
+  }
+  return false;
 }
 
 function scoreSkills(profile, job) {
   const profileIndex = profileSkillIndex(profile);
-  const profileCategories = new Set([...profileIndex.values()].map((skill) => skill.category).filter(Boolean));
+  const profileCategories = new Set();
+  for (const skill of profileIndex.values()) {
+    if (skill.category) profileCategories.add(skill.category);
+  }
 
-  let required = extractSkills(job.requirements.join('\n'));
-  // Short or poorly marked pages (common on Indeed and Glassdoor) may put skills directly in
-  // the description instead of a recognizable requirements heading.
-  if (required.length === 0) {
-    required = extractSkills(job.description || '');
-  }
+  // Combine requirements, description, and site-listed keySkills (deduplicated by canonical key).
+  const required = [];
+  const requiredKeys = new Set();
+  const addRequired = (skill) => {
+    if (!skill || !skill.key || requiredKeys.has(skill.key)) return;
+    requiredKeys.add(skill.key);
+    required.push(skill);
+  };
+
+  for (const skill of extractSkills(job.requirements.join('\n'))) addRequired(skill);
+  for (const skill of extractSkills(job.description || '')) addRequired(skill);
   // Site-listed skills keep their exact wording, so ones outside the catalog (e.g. "Software Design") can still match.
-  for (const raw of job.keySkills || []) {
-    const skill = canonicalSkill(raw);
-    if (skill && !required.some((existing) => existing.key === skill.key)) required.push(skill);
-  }
-  const requiredKeys = new Set(required.map((skill) => skill.key));
+  for (const raw of job.keySkills || []) addRequired(canonicalSkill(raw));
+
   const nice = extractSkills(job.niceToHave.join('\n')).filter((skill) => !requiredKeys.has(skill.key));
 
   const matched = [];
@@ -164,7 +172,10 @@ function scoreSkills(profile, job) {
 function scoreExperience(profile, job) {
   const required = job.yearsRequired;
   const have = profile.yearsOfExperience;
-  const yearsScore = required == null || have == null || required <= 0 ? null : Math.min(1, have / required);
+  let yearsScore = null;
+  if (required != null && have != null) {
+    yearsScore = required <= 0 ? 1 : Math.min(1, have / required);
+  }
 
   const jobLevel = seniorityLevel(job.title);
   const resumeLevel = resumeSeniority(profile);

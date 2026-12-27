@@ -161,11 +161,10 @@ if (!globalThis.__jobMeDaddy) {
     // Single-page apps change the job without reloading. Re-scan when the URL changes.
     let lastHref = location.href;
     setInterval(() => {
-      if (location.href !== lastHref) {
-        lastHref = location.href;
-        // A sort applies to the page it was run on, so put the original order back on the new page.
-        restoreOrder();
-      }
+      if (location.href === lastHref) return;
+      lastHref = location.href;
+      // A sort applies to the page it was run on, so put the original order back on the new page.
+      restoreOrder();
       if (shouldAutoOpen()) openPanelForPage();
       else panel?.refresh().catch(() => {});
       if (panel) badgeCurrentListing();
