@@ -162,6 +162,26 @@ const HTML = `<!DOCTYPE html>
                 <ul id="state-list" class="listbox" role="listbox" hidden></ul>
               </div>
 
+              <!-- Select2 widget: visible span holds a "Select an option" placeholder; a hidden native select holds the real value -->
+              <div class="field">
+                <label id="seniority-lbl" for="seniority-native">Seniority Level <span class="req">*</span></label>
+                <span class="select2-selection select2-selection--single" id="seniority-select2" role="combobox" tabindex="0" aria-labelledby="seniority-lbl" aria-haspopup="true" aria-expanded="false" aria-required="true" required="true" aria-invalid="true">
+                  <span class="select2-selection__rendered" id="select2-seniority-container" role="textbox" aria-readonly="true" tabindex="-1"><span class="select2-selection__placeholder">Select an option</span></span>
+                  <span class="select2-selection__arrow" role="presentation"><b role="presentation"></b></span>
+                </span>
+                <select id="seniority-native" name="seniority" hidden>
+                  <option value="">Select an option</option>
+                  <option value="mid">Mid-level</option>
+                  <option value="senior">Senior</option>
+                  <option value="staff">Staff</option>
+                </select>
+                <ul id="seniority-list" class="listbox" role="listbox" hidden>
+                  <li role="option" data-val="mid">Mid-level</li>
+                  <li role="option" data-val="senior">Senior</li>
+                  <li role="option" data-val="staff">Staff</li>
+                </ul>
+              </div>
+
               <!-- Custom multi-select combobox -->
               <div class="field">
                 <span class="lbl" id="custom-skills-lbl">Technical Skills (Custom Multi-Select)</span>
@@ -365,6 +385,27 @@ const HTML = `<!DOCTYPE html>
       stateList.hidden = true;
       stateInput.setAttribute('aria-expanded', 'false');
       log('STATE SELECTED: ' + opt.textContent);
+    });
+
+    // Select2 widget: opening the span shows the list; picking an option updates the rendered text and the hidden native select.
+    const s2Box = document.getElementById('seniority-select2');
+    const s2List = document.getElementById('seniority-list');
+    const s2Native = document.getElementById('seniority-native');
+    const s2Rendered = document.getElementById('select2-seniority-container');
+    s2Box.addEventListener('click', () => {
+      const open = s2List.hidden;
+      s2List.hidden = !open;
+      s2Box.setAttribute('aria-expanded', String(open));
+    });
+    s2List.addEventListener('click', (e) => {
+      const opt = e.target.closest('[role="option"]');
+      if (!opt) return;
+      s2Native.value = opt.dataset.val;
+      s2Rendered.textContent = opt.textContent;
+      s2Box.setAttribute('aria-invalid', 'false');
+      s2List.hidden = true;
+      s2Box.setAttribute('aria-expanded', 'false');
+      log('SELECT2 SELECTED: ' + opt.textContent);
     });
 
     // Custom multi-select combobox
