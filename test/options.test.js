@@ -28,6 +28,13 @@ test('does not confuse a country name with a longer similar name', () => {
   assert.equal(matchOption([{ text: 'Indiana', value: 'in' }], 'India'), -1);
 });
 
+test('matches a degree by education level when the wording differs', () => {
+  assert.equal(matchOption(degrees, 'B.Tech'), 1);
+  assert.equal(matchOption(degrees, 'Bachelor of Technology'), 1);
+  assert.equal(matchOption(degrees, 'MSc'), 2);
+  assert.equal(matchOption(degrees, 'PhD'), -1);
+});
+
 test('treats placeholder options as never matching a real answer', () => {
   assert.equal(isPlaceholderOption({ text: 'Select...', value: '' }), true);
   assert.equal(isPlaceholderOption({ text: 'Choose one', value: 'x' }), true);

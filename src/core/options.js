@@ -57,6 +57,21 @@ function extractUsableOptions(options) {
  * Order: exact text or value (1.0), word-boundary containment (0.75-0.95),
  * then `fuzzysort` fuzzy matching gated by `threshold` (default 0.6).
  */
+// Education wording differs between sites ("B.Tech", "Bachelor's Degree", "Undergraduate"), so both sides map to one level.
+const EDUCATION_LEVELS = [
+  ['doctorate', /\b(phd|ph d|doctorate|doctoral)\b/],
+  ['master', /\b(masters?|m ?tech|mtech|mba|m ?sc|msc|m ?s|m ?eng)\b/],
+  ['bachelor', /\b(bachelors?|b ?tech|btech|b ?sc|bsc|b ?s|b ?e|b ?eng|bba|b ?com|bcom|undergraduate)\b/],
+  ['associate', /\b(associate|diploma)\b/],
+  ['high school', /\b(high school|secondary school|hsc|ssc|matric)\b/],
+];
+
+export function educationLevel(text) {
+  const normalized = String(text || '').toLowerCase().replace(/[.']/g, ' ').replace(/\s+/g, ' ').trim();
+  const found = EDUCATION_LEVELS.find(([, pattern]) => pattern.test(normalized));
+  return found ? found[0] : '';
+}
+
 export function matchOptionWithConfidence(options, wanted, { threshold = MATCH_CONFIDENCE_THRESHOLD } = {}) {
   const want = normalizeOption(wanted);
   if (!want || !Array.isArray(options)) return { index: -1, score: 0, confidence: 'none' };
@@ -96,6 +111,12 @@ export function matchOptionWithConfidence(options, wanted, { threshold = MATCH_C
   if (bestContain >= 0) {
     const score = Math.min(0.95, 0.75 + bestRatio * 0.2);
     return { index: bestContain, score, confidence: score >= 0.85 ? 'high' : 'medium' };
+  }
+
+  const wantLevel = educationLevel(want);
+  if (wantLevel) {
+    const levelMatch = usable.find((option) => educationLevel(option.text) === wantLevel);
+    if (levelMatch) return { index: levelMatch.index, score: 0.8, confidence: 'medium' };
   }
 
   if (want.length < 3) return { index: -1, score: 0, confidence: 'low' };
