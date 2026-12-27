@@ -2,7 +2,8 @@ import { parseResumeText, emptyProfile } from '../core/resume-parser.js';
 import { extractResumeText } from '../core/extract-text.js';
 import {
   getProfile, saveProfile, getResumeFile, saveResumeFile, clearResume, fileToBase64,
-  getGeminiApiKey, saveGeminiApiKey,
+  getAiProvider, getGeminiApiKey, getOpenRouterApiKey,
+  saveAiProvider, saveGeminiApiKey, saveOpenRouterApiKey,
 } from '../shared/storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -238,17 +239,30 @@ async function init() {
   $('delete-resume').addEventListener('click', onDelete);
   $('add-experience').addEventListener('click', () => $('experience').append(experienceRow()));
   $('add-education').addEventListener('click', () => $('education').append(educationRow()));
-  $('save-gemini').addEventListener('click', async () => {
-    const key = $('gemini-key').value.trim();
-    await saveGeminiApiKey(key);
-    $('gemini-status').textContent = key ? 'Gemini API key saved locally.' : 'Gemini API key cleared.';
+  async function loadProviderKey() {
+    const provider = $('ai-provider').value;
+    const key = provider === 'openrouter' ? await getOpenRouterApiKey() : await getGeminiApiKey();
+    $('gemini-key').value = key;
+    $('gemini-key').placeholder = provider === 'openrouter' ? 'sk-or-v1-...' : 'AIza...';
+    $('gemini-status').textContent = key ? `${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} API key configured.` : '';
+  }
+
+  $('ai-provider').value = await getAiProvider();
+  await loadProviderKey();
+  $('ai-provider').addEventListener('change', async () => {
+    await saveAiProvider($('ai-provider').value);
+    await loadProviderKey();
   });
 
-  const existingKey = await getGeminiApiKey();
-  if (existingKey) {
-    $('gemini-key').value = existingKey;
-    $('gemini-status').textContent = 'Gemini API key configured.';
-  }
+  $('save-gemini').addEventListener('click', async () => {
+    const provider = $('ai-provider').value;
+    const key = $('gemini-key').value.trim();
+    if (provider === 'openrouter') await saveOpenRouterApiKey(key);
+    else await saveGeminiApiKey(key);
+    $('gemini-status').textContent = key
+      ? `${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} API key saved locally.`
+      : 'API key cleared.';
+  });
 
   const profile = await getProfile();
   if (profile) renderEditor(profile);

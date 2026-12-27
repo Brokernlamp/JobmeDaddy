@@ -40,6 +40,8 @@ export async function clearResume() {
 }
 
 const GEMINI_KEY = 'geminiApiKey';
+const OPENROUTER_KEY = 'openrouterApiKey';
+const AI_PROVIDER_KEY = 'aiProvider';
 
 export async function getGeminiApiKey() {
   const { [GEMINI_KEY]: key = '' } = await chrome.storage.local.get(GEMINI_KEY);
@@ -53,6 +55,39 @@ export async function saveGeminiApiKey(key) {
     return;
   }
   await chrome.storage.local.set({ [GEMINI_KEY]: clean });
+}
+
+export async function getOpenRouterApiKey() {
+  const { [OPENROUTER_KEY]: key = '' } = await chrome.storage.local.get(OPENROUTER_KEY);
+  return String(key || '').trim();
+}
+
+export async function saveOpenRouterApiKey(key) {
+  const clean = String(key || '').trim();
+  if (!clean) {
+    await chrome.storage.local.remove(OPENROUTER_KEY);
+    return;
+  }
+  await chrome.storage.local.set({ [OPENROUTER_KEY]: clean });
+}
+
+export async function getAiProvider() {
+  const { [AI_PROVIDER_KEY]: provider = 'gemini' } = await chrome.storage.local.get(AI_PROVIDER_KEY);
+  return provider === 'openrouter' ? 'openrouter' : 'gemini';
+}
+
+export async function saveAiProvider(provider) {
+  await chrome.storage.local.set({ [AI_PROVIDER_KEY]: provider === 'openrouter' ? 'openrouter' : 'gemini' });
+}
+
+export async function getActiveAiConfig() {
+  const [provider, geminiKey, openrouterKey] = await Promise.all([
+    getAiProvider(),
+    getGeminiApiKey(),
+    getOpenRouterApiKey(),
+  ]);
+  if (provider === 'openrouter') return { provider: 'openrouter', apiKey: openrouterKey };
+  return { provider: 'gemini', apiKey: geminiKey };
 }
 
 const AUTOFILL_AI_CACHE_KEY = 'autofillAiCache';

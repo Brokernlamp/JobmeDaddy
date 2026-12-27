@@ -1,6 +1,6 @@
 // Runs ONLY inside the background service worker.
 // Keeps the user's Gemini API key out of job portal content scripts.
-import { getAutofillAiCache, getGeminiApiKey, saveAutofillAiCache } from '../shared/storage.js';
+import { getActiveAiConfig, getAutofillAiCache, saveAutofillAiCache } from '../shared/storage.js';
 import { saveMarketFilters } from '../shared/outreach-store.js';
 import {
   buildQueriesPrompt,
@@ -17,6 +17,8 @@ import {
 import { buildScreenAutofillPrompt, parseScreenAutofillPlan } from '../core/screen-autofill.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_MODEL = 'nvidia/nemotron-nano-12b-v2-vl:free';
 
 function formatGeminiError(error) {
   const status = Number(error?.status) || 0;
@@ -74,16 +76,67 @@ async function callGemini(apiKey, prompt, timeoutMs = 6500, maxOutputTokens = 51
   }
 }
 
+async function callOpenRouter(apiKey, prompt, timeoutMs = 10000, maxOutputTokens = 512, image = null) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const content = image
+    ? [
+        { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data}` } },
+        { type: 'text', text: prompt },
+      ]
+    : prompt;
+  try {
+    const res = await fetch(OPENROUTER_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'X-Title': 'JobMeDaddy',
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: OPENROUTER_MODEL,
+        messages: [{ role: 'user', content }],
+        temperature: 0.1,
+        max_tokens: maxOutputTokens,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(data?.error?.message || `OpenRouter API error (${res.status})`);
+      error.status = res.status;
+      throw error;
+    }
+    const text = data?.choices?.[0]?.message?.content || '';
+    if (!String(text).trim()) {
+      const error = new Error('OpenRouter returned no text.');
+      error.code = 'EMPTY_RESPONSE';
+      throw error;
+    }
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callAi(config, prompt, timeoutMs = 6500, maxOutputTokens = 512, image = null) {
+  if (config.provider === 'openrouter') {
+    return callOpenRouter(config.apiKey, prompt, Math.max(timeoutMs, 10000), maxOutputTokens, image);
+  }
+  return callGemini(config.apiKey, prompt, timeoutMs, maxOutputTokens, image);
+}
+
 export async function planScreenAutofillStep({ profile, job, step, history, screenshot }) {
-  const apiKey = await getGeminiApiKey();
-  if (!apiKey) throw new Error('Add your Gemini API key in Options to use screen autofill.');
+  const config = await getActiveAiConfig();
+  if (!config.apiKey) throw new Error('Add your AI API key in Options to use screen autofill.');
   const prompt = buildScreenAutofillPrompt({ profile, job, step, history });
-  const text = await callGemini(apiKey, prompt, 30000, 1024, { mimeType: 'image/jpeg', data: screenshot });
+  const text = await callAi(config, prompt, 30000, 1024, { mimeType: 'image/jpeg', data: screenshot });
   return parseScreenAutofillPlan(text);
 }
 
 export async function generateLinkedInQueries(profile) {
-  const apiKey = await getGeminiApiKey();
+  const config = await getActiveAiConfig();
+  const apiKey = config.apiKey;
   if (!apiKey) {
     const filters = { ...fallbackMarketProfile(profile), usedAi: false, updatedAt: Date.now() };
     await saveMarketFilters(filters);
@@ -91,7 +144,7 @@ export async function generateLinkedInQueries(profile) {
   }
 
   try {
-    const raw = await callGemini(apiKey, buildQueriesPrompt(profile));
+    const raw = await callAi(config, buildQueriesPrompt(profile));
     const parsed = parseMarketFiltersResponse(raw, profile);
     const filters = { ...parsed, usedAi: true, updatedAt: Date.now() };
     await saveMarketFilters(filters);
@@ -104,7 +157,8 @@ export async function generateLinkedInQueries(profile) {
 }
 
 export async function resolveAutofillField({ profile, job, field, learned = [] }) {
-  const apiKey = await getGeminiApiKey();
+  const config = await getActiveAiConfig();
+  const apiKey = config.apiKey;
   if (!apiKey) {
     return {
       answer: '',
@@ -113,7 +167,7 @@ export async function resolveAutofillField({ profile, job, field, learned = [] }
     };
   }
   try {
-    const raw = await callGemini(apiKey, buildAutofillAnswerPrompt({ profile, job, field, learned }), 5500, 256);
+    const raw = await callAi(config, buildAutofillAnswerPrompt({ profile, job, field, learned }), 5500, 256);
     return { answer: parseAutofillAnswer(raw), usedAi: true };
   } catch (error) {
     return { answer: '', usedAi: false, error: formatGeminiError(error) };
@@ -144,7 +198,8 @@ export async function resolveAutofillFields({ profile, job, fields = [], learned
 
   if (!unresolved.length) return { answers, usedAi: false, fromCache };
 
-  const apiKey = await getGeminiApiKey();
+  const config = await getActiveAiConfig();
+  const apiKey = config.apiKey;
   if (!apiKey) {
     return {
       answers,
@@ -155,8 +210,8 @@ export async function resolveAutofillFields({ profile, job, fields = [], learned
   }
 
   try {
-    const raw = await callGemini(
-      apiKey,
+    const raw = await callAi(
+      config,
       buildAutofillBatchPrompt({ profile, job, fields: unresolved, learned }),
       6500,
       Math.min(1024, Math.max(256, unresolved.length * 40)),
