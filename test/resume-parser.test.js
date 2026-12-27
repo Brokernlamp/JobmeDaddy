@@ -80,10 +80,7 @@ test('keeps one copy when extraction repeats a bullet line back to back', () => 
     ].join('\n'),
     NOW,
   );
-  assert.deepEqual(profile.experience[0].bullets, [
-    'Current Position*: Programmer Analyst',
-    'Led a team of 4 on AI delivery.',
-  ]);
+  assert.deepEqual(profile.experience[0].bullets, ['Led a team of 4 on AI delivery.']);
 });
 
 test('splits a one-line "Title, Company Date" header', () => {

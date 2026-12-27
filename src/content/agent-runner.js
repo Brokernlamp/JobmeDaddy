@@ -120,6 +120,18 @@ async function applyOne(act, entry, state) {
     return true;
   }
   jmdLog('AGENT_FILL', `"${name}" ${act.action} value="${String(act.value || '').slice(0, 60)}" attempt=${state.attempts.get(el)}`);
+  const kind = controlKind(el);
+  if (kind === 'select' || kind === 'multi-select') {
+    const wanted = String(act.value || '').trim().toLowerCase();
+    const options = (await optionsFor(el, state)).map((o) => o.toLowerCase());
+    const matches = wanted && options.some((o) => o === wanted || o.includes(wanted) || wanted.includes(o));
+    if (!matches) {
+      const reason = 'Planner value is not one of the listed options';
+      jmdLog('AGENT_FILL_FAILED', `"${name}" ${reason}`);
+      state.failures.set(el, reason);
+      return false;
+    }
+  }
   const res = await applyValue(el, act.value);
   if (res?.ok) {
     state.failures.delete(el);

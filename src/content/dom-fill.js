@@ -937,17 +937,24 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     observer?.disconnect();
   };
   if (doc?.body) {
+    let lateScanBusy = false;
     observer = new MutationObserver(() => {
-      if (stopped) return;
+      if (stopped || lateScanBusy) return;
       if (observerTimer) clearTimeout(observerTimer);
       observerTimer = setTimeout(async () => {
-        jmdLog('LATE_FIELDS_SCAN', 'page changed after autofill, checking new fields');
-        for (const entry of scanApplicationControls(doc)) {
-          await processControl(entry);
+        // Our own fills also mutate the DOM. Only run when a control has never been processed.
+        const fresh = scanApplicationControls(doc).filter((entry) => !processed.has(entry.el));
+        if (!fresh.length || lateScanBusy) return;
+        lateScanBusy = true;
+        try {
+          jmdLog('LATE_FIELDS_SCAN', `new controls after autofill: ${fresh.length}`);
+          for (const entry of fresh) await processControl(entry);
+          await answerChats(doc, { profile, job, report });
+          await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
+          await flushAiJobs();
+        } finally {
+          lateScanBusy = false;
         }
-        await answerChats(doc, { profile, job, report });
-        await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
-        await flushAiJobs();
       }, 150);
     });
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });

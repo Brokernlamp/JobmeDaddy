@@ -152,19 +152,37 @@ function assignTitleAndCompany(parts) {
   return { title: first, company: companyOf(second) };
 }
 
+// Form-style labels such as "Current Position*: Programmer Analyst" are not description text.
+const LABEL_PREFIX_RE = /^(current|previous|role|position|title|company|duration|dates?|responsibilities|description|location)\b[^:]{0,30}:\s*/i;
+
+function cleanBulletText(text) {
+  return String(text || '').replace(LABEL_PREFIX_RE, '').trim();
+}
+
 function parseExperience(lines) {
   const entries = [];
   let current = null;
 
+  const addBullet = (text) => {
+    const raw = String(text || '').trim();
+    const cleaned = cleanBulletText(raw);
+    if (!cleaned) return;
+    // A short "Label: value" line such as "Current Position*: Programmer Analyst" is metadata, not description.
+    if (cleaned !== raw && cleaned.length <= 60) return;
+    const headerTexts = [current?.title, current?.company].filter(Boolean).map((t) => t.toLowerCase());
+    if (headerTexts.includes(cleaned.toLowerCase())) return;
+    current.bullets.push(cleaned);
+  };
+
   lines.forEach((line, index) => {
     if (isBullet(line)) {
-      if (current) current.bullets.push(stripBullet(line));
+      if (current) addBullet(stripBullet(line));
       return;
     }
 
     const range = line.length <= 110 ? parseDateRange(line) : null;
     if (!range) {
-      if (current) current.bullets.push(line.trim());
+      if (current) addBullet(line);
       return;
     }
 
