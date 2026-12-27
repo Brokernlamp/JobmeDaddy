@@ -528,7 +528,8 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
           if (!batch.some((field) => field.id === id) || !value) continue;
           const entry = typeof value === 'object' && value !== null ? value : { answer: value, confidence: 'medium' };
           const answer = String(entry.answer || '').trim();
-          if (!answer) continue;
+          // "[existing value]" is a placeholder we add to prompts, so the AI must never return it as a value.
+          if (!answer || answer === '[existing value]') continue;
           if (entry.confidence === 'low') {
             lowConfidenceIds.add(id);
             continue;
