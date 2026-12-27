@@ -465,12 +465,13 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
       });
       if (availability === 'available' || availability === 'downloadable') {
-        const nano = await globalThis.LanguageModel.create({
-          temperature: 0.1,
-          topK: 3,
-        });
-        try {
-          for (const batch of groupAwareBatches(unresolved, 20)) {
+        for (const batch of groupAwareBatches(unresolved, 20)) {
+          // Batches are independent, so each gets a fresh session instead of growing one shared context.
+          const nano = await globalThis.LanguageModel.create({
+            temperature: 0.1,
+            topK: 3,
+          });
+          try {
             const raw = await nano.prompt(buildAutofillBatchPrompt({ profile, job, fields: batch, learned }));
             const nanoAnswers = parseAutofillBatchAnswerWithConfidence(raw, { learned });
             let batchCount = 0;
@@ -487,9 +488,9 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
               report.aiUsed = true;
               report.aiCount = (report.aiCount || 0) + batchCount;
             }
+          } finally {
+            nano.destroy?.();
           }
-        } finally {
-          nano.destroy?.();
         }
       }
     } catch (error) {
