@@ -357,6 +357,30 @@ function bandBlock(bands) {
 
 const RECENT_LIMIT = 8;
 
+function appTitleNode(app) {
+  const title = el('div', '', 'app-title');
+  if (app.url) {
+    const link = document.createElement('a');
+    link.className = 'app-link';
+    link.href = app.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = app.title || app.url;
+    title.append(link);
+  } else {
+    title.append(el('span', app.title));
+  }
+  return title;
+}
+
+function appHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
 function recentBlock(apps, handlers) {
   const block = el('div', '', 'block');
   block.append(el('h3', 'Recent applications'));
@@ -365,8 +389,7 @@ function recentBlock(apps, handlers) {
     const row = el('li', '', 'app-row');
     const head = el('div', '', 'app-head');
     const meta = [app.company, formatDate(app.appliedAt), app.score === null ? null : `Match ${app.score}`].filter(Boolean).join(' · ');
-    const title = el('div', '', 'app-title');
-    title.append(el('span', app.title));
+    const title = appTitleNode(app);
     if (meta) title.append(el('p', meta, 'muted'));
     const remove = button('Remove', () => handlers.remove(app.id), 'link danger');
     remove.setAttribute('aria-label', `Remove ${app.title} from your applications`);
@@ -377,6 +400,93 @@ function recentBlock(apps, handlers) {
   block.append(list);
   if (apps.length > RECENT_LIMIT) block.append(el('p', `Showing the latest ${RECENT_LIMIT} of ${apps.length}.`, 'muted'));
   return block;
+}
+
+const APPLIED_PAGE_LIMIT = 10;
+const APPLIED_FILTERS = [
+  ['all', 'All'],
+  ['applied', 'Applied'],
+  ['interview', 'Interview'],
+  ['offer', 'Offer'],
+  ['rejected', 'Rejected'],
+];
+
+/**
+ * Applied Jobs list for the Memory tab: searchable, status-filterable, with clickable job URLs.
+ */
+export function appliedJobsNodes(
+  apps,
+  handlers,
+  { query = '', statusFilter = 'all', showAll = false, onQuery, onStatusFilter, onToggleShowAll } = {},
+) {
+  if (!apps.length) {
+    const empty = el('div', '', 'empty-state');
+    empty.append(
+      el('strong', 'No applied jobs saved yet'),
+      el(
+        'p',
+        'Naukri.com applications are saved automatically once applied. On other sites, press "Mark as applied" in the Apply tab.',
+        'muted',
+      ),
+    );
+    return [empty];
+  }
+
+  const controls = el('div', '', 'applied-controls');
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.className = 'input';
+  search.placeholder = 'Search title, company, or URL...';
+  search.value = query;
+  search.setAttribute('aria-label', 'Search applied jobs');
+  if (onQuery) {
+    search.addEventListener('input', () => onQuery(search.value));
+  }
+  controls.append(search);
+
+  const filterBar = el('div', '', 'chips');
+  for (const [key, label] of APPLIED_FILTERS) {
+    const chip = button(label, () => onStatusFilter?.(key), statusFilter === key ? 'chip active' : 'chip');
+    chip.setAttribute('aria-pressed', String(statusFilter === key));
+    filterBar.append(chip);
+  }
+  controls.append(filterBar);
+
+  const q = query.trim().toLowerCase();
+  const filtered = apps.filter((app) => {
+    if (statusFilter !== 'all' && app.status !== statusFilter) return false;
+    if (!q) return true;
+    const hay = `${app.title || ''} ${app.company || ''} ${app.url || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!filtered.length) {
+    return [controls, el('p', 'No matching applied jobs.', 'muted')];
+  }
+
+  const visible = showAll ? filtered : filtered.slice(0, APPLIED_PAGE_LIMIT);
+  const list = el('ul', '', 'app-list');
+  for (const app of visible) {
+    const row = el('li', '', 'app-row');
+    const head = el('div', '', 'app-head');
+    const host = appHost(app.url);
+    const meta = [app.company, formatDate(app.appliedAt), app.score === null ? null : `Match ${app.score}`, host]
+      .filter(Boolean)
+      .join(' · ');
+    const title = appTitleNode(app);
+    if (meta) title.append(el('p', meta, 'muted'));
+    const remove = button('Remove', () => handlers.remove(app.id), 'link danger');
+    remove.setAttribute('aria-label', `Remove ${app.title} from your applications`);
+    head.append(title, remove);
+    row.append(head, statusSelect(app, handlers.setStatus));
+    list.append(row);
+  }
+
+  const nodes = [controls, list];
+  if (!showAll && filtered.length > APPLIED_PAGE_LIMIT && onToggleShowAll) {
+    nodes.push(button(`Show all (${filtered.length})`, () => onToggleShowAll(true), 'link'));
+  }
+  return nodes;
 }
 
 /**

@@ -8,7 +8,7 @@ import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJ
 import { getGeminiApiKey, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
 import { confirmLearned, deleteLearned, editLearned, getLearnedFields } from '../shared/learned-store.js';
 import { deleteApplication, getApplications, recordApplied, updateApplicationStatus } from '../shared/applications-store.js';
-import { el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
+import { appliedJobsNodes, el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
 import { PANEL_CSS, PANEL_HTML } from './panel-template.js';
 
 const HOST_TAG = 'jobmedaddy-panel';
@@ -128,7 +128,11 @@ export function createPanel() {
     }
   }
 
-  // Shows the selection-rate card, and the tracker for the job on this page.
+  let appliedQuery = '';
+  let appliedStatusFilter = 'all';
+  let appliedShowAll = false;
+
+  // Shows the selection-rate card, the tracker for the job on this page, and the Applied Jobs list in Memory.
   async function renderTracking() {
     const apps = await getApplications();
     const { job, result } = current;
@@ -139,6 +143,30 @@ export function createPanel() {
     $('tracker').hidden = !job;
     updateApplyCard();
     $('results').replaceChildren(...resultsNodes(selectionRate(apps), apps, trackerHandlers));
+
+    const countEl = $('applied-jobs-count');
+    countEl.textContent = String(apps.length);
+    countEl.hidden = apps.length === 0;
+    $('applied-jobs').replaceChildren(
+      ...appliedJobsNodes(apps, trackerHandlers, {
+        query: appliedQuery,
+        statusFilter: appliedStatusFilter,
+        showAll: appliedShowAll,
+        onQuery: (next) => {
+          appliedQuery = next;
+          renderTracking().catch((e) => setError(e.message));
+        },
+        onStatusFilter: (next) => {
+          appliedStatusFilter = next;
+          appliedShowAll = false;
+          renderTracking().catch((e) => setError(e.message));
+        },
+        onToggleShowAll: (next) => {
+          appliedShowAll = next;
+          renderTracking().catch((e) => setError(e.message));
+        },
+      }),
+    );
   }
 
   async function runTrackerAction(action) {

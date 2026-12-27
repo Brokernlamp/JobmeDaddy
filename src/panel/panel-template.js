@@ -424,6 +424,9 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .app-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .app-title { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .app-title p { margin: 2px 0 0; font-size: 12px; font-weight: 400; }
+.app-link { color: var(--color-fg); text-decoration: none; }
+.app-link:hover { color: var(--color-primary); text-decoration: underline; }
+.applied-controls { display: grid; gap: 8px; margin-bottom: 8px; }
 .learned-editor textarea {
   flex-basis: 100%;
   width: 100%;
@@ -610,6 +613,13 @@ export const PANEL_HTML = `
     </section>
 
     <section id="tab-panel-memory" role="tabpanel" aria-labelledby="tab-btn-memory" hidden>
+      <div class="card" id="applied-jobs-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h2 style="margin:0;">Applied Jobs</h2>
+          <span id="applied-jobs-count" class="badge" hidden>0</span>
+        </div>
+        <div id="applied-jobs"></div>
+      </div>
       <div class="card" id="learned-card">
         <h2>Learned fields</h2>
         <div id="learned"></div>
