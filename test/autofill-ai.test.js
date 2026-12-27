@@ -64,3 +64,37 @@ test('autofill cache key changes with options and normalizes labels', () => {
     normalizeAutofillCacheKey({ label: 'Country', options: ['Canada', 'USA'] }),
   );
 });
+
+test('groupAwareBatches never splits fields sharing a groupId across AI batches', async () => {
+  const { groupAwareBatches } = await import('../src/core/autofill-ai.js');
+  const fields = [];
+  for (let i = 1; i <= 19; i++) {
+    fields.push({ id: `f-${i}`, label: `Field ${i}` });
+  }
+  fields.push({ id: 'g-1', label: 'Start Date', groupId: 'fieldset-1' });
+  fields.push({ id: 'g-2', label: 'End Date', groupId: 'fieldset-1' });
+
+  const batches = groupAwareBatches(fields, 20);
+  assert.equal(batches.length, 2);
+  assert.equal(batches[0].length, 19);
+  assert.deepEqual(batches[1].map((f) => f.id), ['g-1', 'g-2']);
+});
+
+test('parseAutofillBatchAnswerWithConfidence and parseAutofillAnswerWithConfidence preserve confidence', async () => {
+  const { parseAutofillBatchAnswerWithConfidence, parseAutofillAnswerWithConfidence } = await import('../src/core/autofill-ai.js');
+  const batch = parseAutofillBatchAnswerWithConfidence(
+    JSON.stringify({
+      answers: [
+        { id: 'f1', answer: 'San Francisco', confidence: 'high' },
+        { id: 'f2', answer: 'Maybe', confidence: 'low' },
+      ],
+    }),
+  );
+  assert.deepEqual(batch, {
+    f1: { answer: 'San Francisco', confidence: 'high' },
+    f2: { answer: 'Maybe', confidence: 'low' },
+  });
+
+  const single = parseAutofillAnswerWithConfidence('{"answer":"5 years","confidence":"low"}');
+  assert.deepEqual(single, { answer: '5 years', confidence: 'low' });
+});

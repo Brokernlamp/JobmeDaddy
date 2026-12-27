@@ -9,13 +9,26 @@ import {
   recordLearnedValue,
 } from '../shared/learned-store.js';
 import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.js';
-import { generateLinkedInQueries, resolveAutofillField, resolveAutofillFields } from './gemini-client.js';
+import {
+  cacheVerifiedAutofillAnswers,
+  deleteAutofillAiCacheEntries,
+  generateLinkedInQueries,
+  planScreenAutofillStep,
+  resolveAutofillField,
+  resolveAutofillFields,
+} from './gemini-client.js';
+import { getAutofillAiCache } from '../shared/storage.js';
+import { normalizeAutofillCacheKey } from '../core/autofill-ai.js';
 import { getMarketFilters, getOutreachLogs, recordOutreach } from '../shared/outreach-store.js';
 import { buildGmailComposeUrl } from '../core/outreach.js';
 import { mergeAutofillReports } from '../core/autofill-report.js';
 
 function waitForTabComplete(tabId, timeoutMs = 15000) {
   return new Promise((resolve) => {
+    // The tab may already be loaded before this listener starts, so check its current state first.
+    chrome.tabs.get(tabId).then((tab) => {
+      if (tab?.status === 'complete') resolve();
+    }).catch(() => {});
     const timer = setTimeout(() => {
       chrome.tabs.onUpdated.removeListener(onUpdated);
       resolve();
@@ -31,10 +44,12 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
   });
 }
 
+// Returns true once the resume is set on Gmail's file input.
 async function attachResumeInGmailTab(tabId, resumeFile) {
-  if (!resumeFile?.base64 || !resumeFile?.name) return;
+  if (!resumeFile?.base64 || !resumeFile?.name) return false;
   await waitForTabComplete(tabId);
-  for (let attempt = 0; attempt < 12; attempt++) {
+  // Gmail is a single-page app and may take a while to render the compose file input.
+  for (let attempt = 0; attempt < 40; attempt++) {
     try {
       const results = await chrome.scripting.executeScript({
         target: { tabId },
@@ -51,12 +66,13 @@ async function attachResumeInGmailTab(tabId, resumeFile) {
         },
         args: [resumeFile],
       });
-      if (results?.[0]?.result) return;
+      if (results?.[0]?.result) return true;
     } catch {
       // Gmail compose may still be initializing.
     }
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 500));
   }
+  return false;
 }
 
 // Runs a function inside every frame of a tab, after injecting the content bundle.
@@ -109,16 +125,11 @@ async function handle(message, sender) {
       subject: message.subject || '',
       body: message.body || '',
     });
-    const [tab, resumeFile] = await Promise.all([
-      chrome.tabs.create({ url, active: true }),
-      getResumeFile(),
-    ]);
-    if (tab?.id && resumeFile) {
-      const attaching = attachResumeInGmailTab(tab.id, resumeFile).catch(() => {});
-      // Bulk sends wait here so the next compose does not start before this resume is attached.
-      if (message.waitForAttach) await attaching;
-    }
-    return { ok: true, attachedResume: Boolean(resumeFile) };
+    const resumeFile = await getResumeFile();
+    const tab = await chrome.tabs.create({ url, active: true });
+    // Wait for the attach so the reply is truthful and the next compose does not start early.
+    const attachedResume = tab?.id && resumeFile ? await attachResumeInGmailTab(tab.id, resumeFile).catch(() => false) : false;
+    return { ok: true, attachedResume };
   }
 
   if (message.type === 'GENERATE_LINKEDIN_QUERIES') {
@@ -143,6 +154,28 @@ async function handle(message, sender) {
       fields: message.fields,
       learned: message.learned,
     });
+  }
+
+  if (message.type === 'GET_AUTOFILL_AI_CACHE') {
+    const cache = await getAutofillAiCache();
+    const now = Date.now();
+    const answers = {};
+    for (const field of (Array.isArray(message.fields) ? message.fields : []).slice(0, 20)) {
+      const key = normalizeAutofillCacheKey(field);
+      const entry = key ? cache[key] : null;
+      if (entry?.answer && Number(entry.updatedAt || 0) + 1000 * 60 * 60 * 24 * 90 > now) {
+        answers[field.id] = entry.answer;
+      }
+    }
+    return { answers };
+  }
+
+  if (message.type === 'CACHE_VERIFIED_AUTOFILL_ANSWERS') {
+    return cacheVerifiedAutofillAnswers(message.entries);
+  }
+
+  if (message.type === 'DELETE_REJECTED_AUTOFILL_AI_CACHE') {
+    return deleteAutofillAiCacheEntries(message.fields);
   }
 
   if (message.type === 'AUTOFILL_TODO') {
@@ -260,6 +293,50 @@ async function handle(message, sender) {
     const report = mergeAutofillReports(reports);
     await markLearnedUsed(report.learnedIds).catch((error) => console.warn('JobMeDaddy: could not record learned usage.', error));
     return { report, job };
+  }
+
+  if (message.type === 'SCREEN_AUTOFILL') {
+    const profile = await getProfile();
+    if (!profile) throw new Error('Upload your resume in Options first.');
+    const job = await scanTab(tabId);
+    // Only the top frame returns an outcome. Iframes return null and runInTab drops them.
+    const [outcome] = await runInTab(tabId, (j) => globalThis.__jobMeDaddy.screenAutofill(j), [job]);
+    if (!outcome) throw new Error('Screen autofill could not run on this page.');
+    if (outcome.error) throw new Error(`Screen autofill stopped: ${outcome.error}`);
+    return { report: outcome.report, job };
+  }
+
+  // Called from the content script loop. It captures the visible tab and asks Gemini for the next actions.
+  if (message.type === 'SCREEN_AUTOFILL_STEP') {
+    const profile = await getProfile();
+    if (!profile) throw new Error('Upload your resume in Options first.');
+    const tab = sender.tab;
+    if (!tab || tab.windowId === undefined) throw new Error('Screen autofill needs a browser tab.');
+    // captureVisibleTab captures whatever tab is in front in the window, not the job tab.
+    // Check that the job tab is still in front, or the screenshot would show a different page.
+    const current = await chrome.tabs.get(tab.id);
+    if (!current.active) {
+      throw new Error('Keep the job application tab open in front while screen autofill runs. Switch back to it and try again.');
+    }
+    let dataUrl;
+    try {
+      dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 });
+    } catch (error) {
+      throw new Error(
+        `Chrome blocked the screenshot of this tab (${error.message}). Fix: open chrome://extensions, find JobMeDaddy, ` +
+          'set Site access to "On all sites" (or add this site), then reload the job page. ' +
+          'Or click the JobMeDaddy icon in the toolbar while this tab is open, then run the AI screen autofill again.',
+      );
+    }
+    const screenshot = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    const plan = await planScreenAutofillStep({
+      profile,
+      job: message.job,
+      step: message.step,
+      history: message.history,
+      screenshot,
+    });
+    return { plan };
   }
 
   throw new Error(`Unknown message: ${message.type}`);

@@ -1,20 +1,24 @@
 import { classifyField, profileValue, REPEATABLE_KEYS } from '../core/field-rules.js';
+import { classifyAddSectionButton } from '../core/repeatable-sections.js';
+import { runAgenticLoop } from './agent-runner.js';
 import { draftWhyUs } from '../core/draft.js';
 import { latestQuestion } from '../core/chat.js';
 import { findLearnedValue } from '../core/learned.js';
-import { matchOption } from '../core/options.js';
+import { isPlaceholderOption, matchOption } from '../core/options.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
 import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
-import { isVisibleControl, scanApplicationControls } from './form-scanner.js';
+import { isDropdownTrigger, isVisibleControl, scanApplicationControls } from './form-scanner.js';
 import {
   clickNode,
   dispatchBlur,
   fillCustomDropdown,
   fillNativeMultiSelect,
   fillNativeSelect,
+  inspectCustomDropdownOptions,
   sleep,
   setTextValue,
   verifyTextValue,
+  waitForRender,
 } from './autofill-interaction.js';
 import {
   addFailed,
@@ -25,8 +29,14 @@ import {
   initializeTodo,
   setTodoStatus,
 } from '../core/autofill-report.js';
-import { getAutofillAiCache, saveAutofillAiCache } from '../shared/storage.js';
-import { buildAutofillBatchPrompt, normalizeAutofillCacheKey, parseAutofillBatchAnswer } from '../core/autofill-ai.js';
+import {
+  buildAutofillBatchPrompt,
+  createAutofillCacheContext,
+  createAutofillFieldSnapshot,
+  groupAwareBatches,
+  parseAutofillBatchAnswerWithConfidence,
+  selectRelevantAutofillOptions,
+} from '../core/autofill-ai.js';
 
 function setNativeValue(el, value) {
   // Use the native setter so React-controlled inputs see the change.
@@ -54,7 +64,7 @@ export function setValue(el, value) {
 }
 
 /** Applies a value using the control type and verifies the result. */
-async function applyValue(el, wanted) {
+export async function applyValue(el, wanted) {
   if (!wanted) return { ok: false, reason: 'The profile has no value for this field' };
   if (el.tagName === 'SELECT') {
     if (el.multiple) {
@@ -63,12 +73,11 @@ async function applyValue(el, wanted) {
     }
     return fillNativeSelect(el, wanted);
   }
-  if (
-    el.tagName === 'BUTTON' ||
-    el.getAttribute?.('role') === 'combobox' ||
-    el.getAttribute?.('aria-haspopup') === 'listbox' ||
-    el.getAttribute?.('aria-haspopup') === 'menu'
-  ) {
+  const isCustomDropdown = isDropdownTrigger(el);
+  if (el.tagName === 'BUTTON' && !isCustomDropdown) {
+    return { ok: false, reason: 'Button is not a dropdown control' };
+  }
+  if (isCustomDropdown) {
     if (el.tagName !== 'BUTTON' && (el.getAttribute?.('aria-multiselectable') === 'true' || el.className?.includes('multiple'))) {
       const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
       let allOk = true;
@@ -92,6 +101,7 @@ async function applyValue(el, wanted) {
   setTextValue(el, wanted);
   markFilled(el, wanted);
   dispatchBlur(el);
+  await waitForRender(el);
   return verifyTextValue(el, wanted)
     ? { ok: true, value: wanted }
     : { ok: false, reason: 'The text field did not retain the intended value' };
@@ -188,7 +198,7 @@ async function answerChats(doc, { profile, job, report }) {
  * Radio and checkbox groups are never answered from the profile. Sensitive groups are reported as skipped,
  * and required groups with no answer go to review. Unanswered optional groups are left alone.
  */
-async function reviewChoiceGroups(doc, profile, job, report, learned = [], aiJobs = []) {
+async function reviewChoiceGroups(doc, profile, job, report, learned = [], aiJobs = [], queuedChoiceGroups = new WeakSet()) {
   const groups = new Map();
   let anonymous = 0;
   for (const el of doc.querySelectorAll('input[type="radio"], input[type="checkbox"]')) {
@@ -230,6 +240,7 @@ async function reviewChoiceGroups(doc, profile, job, report, learned = [], aiJob
         const member = members[index];
         clickNode(member);
         member.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitForRender(member);
         if (member.checked) {
           addSuccess(report, question || first.name || 'Choice');
           report.learned.push(question || first.name || 'Choice');
@@ -251,7 +262,8 @@ async function reviewChoiceGroups(doc, profile, job, report, learned = [], aiJob
         '',
     })).filter((choice) => choice.text);
     if (choiceEntries.length) {
-      if (aiJobs.some((jobItem) => jobItem.kind === 'choice' && jobItem.label === (question || first.name || 'Choice'))) continue;
+      if (queuedChoiceGroups.has(first)) continue;
+      queuedChoiceGroups.add(first);
       aiJobs.push({
         id: `choice-${aiJobs.length + 1}`,
         kind: 'choice',
@@ -317,10 +329,17 @@ function pageSignature(doc) {
 /** Returns the fields and choices the Apply tab should show before autofill starts. */
 export function scanAutofillTodo(doc) {
   const report = createAutofillReport();
-  const items = scanApplicationControls(doc).map((entry) => ({
-    label: entry.field.label || entry.field.name || entry.field.tag,
-    type: todoType(entry.el),
-  }));
+  const items = scanApplicationControls(doc).map((entry) => {
+    const label = entry.field.label || entry.field.name || entry.field.tag;
+    const decision = classifyField(entry.field);
+    if (hasValue(entry.el)) {
+      return { label, type: todoType(entry.el), status: 'success' };
+    }
+    if (decision?.kind === 'skip') {
+      return { label, type: todoType(entry.el), status: 'skipped', reason: decision.reason };
+    }
+    return { label, type: todoType(entry.el), status: 'pending' };
+  });
 
   const choiceGroups = new Map();
   let anonymous = 0;
@@ -337,15 +356,26 @@ export function scanAutofillTodo(doc) {
         ? groupQuestion(first, doc) || fieldLabel(first, doc)
         : fieldLabel(first, doc) || groupQuestion(first, doc);
     const decision = classifyField({ label: question, type: first.type, tag: 'input', name: first.name || '' });
-    if (decision?.kind === 'skip') continue;
-    items.push({ label: question || first.name || 'Choice', type: first.type });
+    const alreadyAnswered = members.some((member) => member.checked);
+    items.push({
+      label: question || first.name || 'Choice',
+      type: first.type,
+      status: alreadyAnswered ? 'success' : decision?.kind === 'skip' ? 'skipped' : 'pending',
+      reason: !alreadyAnswered && decision?.kind === 'skip' ? decision.reason : '',
+    });
   }
 
   for (const box of doc.querySelectorAll(CHAT_TEXT_BOX)) {
     const scope = chatScope(box);
     if (!scope) continue;
     const question = latestQuestion(scope.innerText);
-    if (question) items.push({ label: question, type: 'chat' });
+    if (question) {
+      items.push({
+        label: question,
+        type: 'chat',
+        status: String(chatText(box) || '').trim() ? 'success' : 'pending',
+      });
+    }
   }
 
   initializeTodo(report, items);
@@ -356,29 +386,50 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
   const usable = (Array.isArray(jobs) ? jobs : []).slice(0, 20);
   if (!usable.length) return;
 
-  const fields = usable.map((jobItem) => ({
-    id: jobItem.id,
-    label: jobItem.field.label || jobItem.field.name || jobItem.field.tag || 'Field',
-    name: jobItem.field.name || '',
-    context: jobItem.field.context || '',
-    type: jobItem.field.type || jobItem.field.tag || 'text',
-    options: Array.isArray(jobItem.field.options) ? jobItem.field.options : [],
-  }));
-
-  const cache = await getAutofillAiCache().catch(() => ({}));
+  const cacheContext = createAutofillCacheContext(profile, job);
+  const fields = usable.map((jobItem) => {
+    const sourceOptions = jobItem.field.options;
+    const options = selectRelevantAutofillOptions(sourceOptions, {
+      profile,
+      job,
+      field: jobItem.field,
+      learned,
+    });
+    return createAutofillFieldSnapshot({
+      ...jobItem.field,
+      id: jobItem.id,
+      label: jobItem.field.label || jobItem.field.name || jobItem.field.tag || 'Field',
+      options,
+      optionCount: Array.isArray(sourceOptions) ? sourceOptions.length : 0,
+      cacheContext,
+    });
+  });
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
   const unresolved = [];
   const answers = {};
-  const now = Date.now();
-  for (const field of fields) {
-    const key = normalizeAutofillCacheKey(field);
-    const cached = key ? cache[key] : null;
-    if (cached?.answer && Number(cached.updatedAt || 0) + 1000 * 60 * 60 * 24 * 90 > now) {
-      answers[field.id] = cached.answer;
-    } else {
-      unresolved.push(field);
+  const cachedIds = new Set();
+  const rejectedCachedFields = [];
+
+  if (globalThis.chrome?.runtime?.sendMessage) {
+    try {
+      const cached = await chrome.runtime.sendMessage({ type: 'GET_AUTOFILL_AI_CACHE', fields });
+      for (const [id, answer] of Object.entries(cached?.answers || {})) {
+        if (fieldsById.has(id) && answer) {
+          answers[id] = String(answer).trim();
+          cachedIds.add(id);
+        }
+      }
+    } catch (error) {
+      console.warn('JobMeDaddy: could not read verified autofill cache.', error);
     }
   }
 
+  for (const field of fields) {
+    if (!answers[field.id]) unresolved.push(field);
+  }
+
+  const lowConfidenceIds = new Set();
+  let aiError = '';
   if (unresolved.length && globalThis.LanguageModel) {
     try {
       const availability = await globalThis.LanguageModel.availability?.({
@@ -390,71 +441,143 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
           temperature: 0.1,
           topK: 3,
         });
-        const raw = await nano.prompt(buildAutofillBatchPrompt({ profile, job, fields: unresolved, learned }));
-        nano.destroy?.();
-        const nanoAnswers = parseAutofillBatchAnswer(raw);
-        for (const [id, answer] of Object.entries(nanoAnswers)) {
-          const field = unresolved.find((item) => item.id === id);
-          if (!field || !answer) continue;
-          answers[id] = answer;
-          const key = normalizeAutofillCacheKey(field);
-          if (key) cache[key] = { answer, updatedAt: now };
+        try {
+          for (const batch of groupAwareBatches(unresolved, 20)) {
+            const raw = await nano.prompt(buildAutofillBatchPrompt({ profile, job, fields: batch, learned }));
+            const nanoAnswers = parseAutofillBatchAnswerWithConfidence(raw);
+            let batchCount = 0;
+            for (const [id, entry] of Object.entries(nanoAnswers)) {
+              if (!batch.some((field) => field.id === id) || !entry?.answer) continue;
+              if (entry.confidence === 'low') {
+                lowConfidenceIds.add(id);
+                continue;
+              }
+              answers[id] = entry.answer;
+              batchCount += 1;
+            }
+            if (batchCount) {
+              report.aiUsed = true;
+              report.aiCount = (report.aiCount || 0) + batchCount;
+            }
+          }
+        } finally {
+          nano.destroy?.();
         }
-        await saveAutofillAiCache(cache).catch(() => {});
       }
-    } catch {
-      // The local model is optional. The BYOK batch remains available below.
+    } catch (error) {
+      console.warn('JobMeDaddy: local AI was unavailable for autofill.', error);
+      aiError = 'Local AI was unavailable.';
     }
   }
 
-  const stillUnresolved = unresolved.filter((field) => !answers[field.id]);
+  const stillUnresolved = unresolved.filter((field) => !answers[field.id] && !lowConfidenceIds.has(field.id));
   if (stillUnresolved.length && globalThis.chrome?.runtime?.sendMessage) {
     try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'AI_AUTOFILL_FIELDS',
-        profile,
-        job,
-        fields: stillUnresolved,
-        learned,
-      });
-      if (response?.usedAi) {
-        report.aiUsed = true;
-        report.aiCount = (report.aiCount || 0) + Object.keys(response.answers || {}).length;
+      for (const batch of groupAwareBatches(stillUnresolved, 20)) {
+        const response = await chrome.runtime.sendMessage({
+          type: 'AI_AUTOFILL_FIELDS',
+          profile,
+          job,
+          fields: batch,
+          learned,
+        });
+        aiError = !response
+          ? 'The extension received no response from its AI service. Reload JobMeDaddy and retry.'
+          : response.error
+            ? String(response.error).slice(0, 240)
+            : '';
+        if (response?.usedAi) {
+          report.aiUsed = true;
+          report.aiCount = (report.aiCount || 0) + Object.keys(response.answers || {}).length;
+        }
+        for (const [id, value] of Object.entries(response?.answers || {})) {
+          if (!batch.some((field) => field.id === id) || !value) continue;
+          const entry = typeof value === 'object' && value !== null ? value : { answer: value, confidence: 'medium' };
+          const answer = String(entry.answer || '').trim();
+          if (!answer) continue;
+          if (entry.confidence === 'low') {
+            lowConfidenceIds.add(id);
+            continue;
+          }
+          answers[id] = answer;
+        }
       }
-      for (const [id, answer] of Object.entries(response?.answers || {})) {
-        if (answer) answers[id] = String(answer).trim();
-      }
-    } catch {
-      // Leave unresolved fields for manual review.
+    } catch (error) {
+      console.warn('JobMeDaddy: could not contact the AI autofill service.', error);
+      aiError = 'The extension could not contact its AI service. Reload JobMeDaddy and retry.';
     }
   }
 
+  if (aiError && !report.aiErrors.includes(aiError)) report.aiErrors.push(aiError);
+
+  const verifiedAnswers = [];
   for (const jobItem of usable) {
     const answer = answers[jobItem.id];
     if (!answer) {
-      addNeedsReview(report, jobItem.label, 'No trusted answer was available');
+      const reason = lowConfidenceIds.has(jobItem.id)
+        ? 'AI answer had low confidence and needs your review'
+        : aiError || 'No trusted answer was available';
+      addNeedsReview(report, jobItem.label, reason);
       continue;
     }
-    if (jobItem.kind === 'choice') {
-      const choices = jobItem.choiceEntries;
-      const index = matchOption(choices.map((choice) => ({ text: choice.text })), answer);
-      if (index >= 0) {
-        const member = choices[index].member;
-        clickNode(member);
-        member.dispatchEvent(new Event('change', { bubbles: true }));
-        if (member.checked) {
-          addSuccess(report, jobItem.label);
+    try {
+      if (jobItem.kind === 'choice') {
+        const choices = jobItem.choiceEntries;
+        const index = matchOption(choices.map((choice) => ({ text: choice.text })), answer);
+        if (index >= 0) {
+          const member = choices[index].member;
+          clickNode(member);
+          member.dispatchEvent(new Event('change', { bubbles: true }));
+          await waitForRender(member);
+          if (member.checked) {
+            addSuccess(report, jobItem.label);
+            verifiedAnswers.push({ field: fieldsById.get(jobItem.id), answer });
+          } else {
+            if (cachedIds.has(jobItem.id)) rejectedCachedFields.push(fieldsById.get(jobItem.id));
+            addFailed(report, jobItem.label, 'The choice did not become checked');
+          }
         } else {
-          addFailed(report, jobItem.label, 'The choice did not become checked');
+          if (cachedIds.has(jobItem.id)) rejectedCachedFields.push(fieldsById.get(jobItem.id));
+          addNeedsReview(report, jobItem.label, 'AI answer did not match an available choice');
         }
-      } else {
-        addNeedsReview(report, jobItem.label, 'AI answer did not match an available choice');
+        continue;
       }
-      continue;
+      const result = await applyValue(jobItem.el, answer);
+      if (result.ok) {
+        addSuccess(report, jobItem.label);
+        verifiedAnswers.push({ field: fieldsById.get(jobItem.id), answer });
+      } else {
+        if (cachedIds.has(jobItem.id)) rejectedCachedFields.push(fieldsById.get(jobItem.id));
+        addFailed(report, jobItem.label, result.reason);
+      }
+    } catch (error) {
+      if (cachedIds.has(jobItem.id)) rejectedCachedFields.push(fieldsById.get(jobItem.id));
+      addFailed(report, jobItem.label, `Could not apply the answer: ${String(error?.message || error).slice(0, 180)}`);
     }
-    const result = await applyValue(jobItem.el, answer);
-    if (result.ok) addSuccess(report, jobItem.label);
-    else addFailed(report, jobItem.label, result.reason);
+  }
+
+  if (rejectedCachedFields.length && globalThis.chrome?.runtime?.sendMessage) {
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: 'DELETE_REJECTED_AUTOFILL_AI_CACHE',
+        fields: rejectedCachedFields,
+      });
+      if (result?.error) throw new Error(result.error);
+    } catch (error) {
+      console.warn('JobMeDaddy: could not remove a rejected autofill cache entry.', error);
+    }
+  }
+
+  if (verifiedAnswers.length && globalThis.chrome?.runtime?.sendMessage) {
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: 'CACHE_VERIFIED_AUTOFILL_ANSWERS',
+        entries: verifiedAnswers,
+      });
+      if (result?.error) throw new Error(result.error);
+    } catch (error) {
+      console.warn('JobMeDaddy: could not cache verified autofill answers.', error);
+    }
   }
 }
 
@@ -466,23 +589,81 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
  * @param {object[]} [learned] stored learned entries; only confirmed ones are used
  * @returns {Promise<{filled: string[], drafted: string[], learned: string[], learnedIds: string[], skipped: {label: string, reason: string}[], review: string[], chatFilled: string[], chatReview: string[]}>}
  */
+async function expandRepeatableSections(doc, profile = {}) {
+  const expCount = Array.isArray(profile?.experience) ? profile.experience.length : 0;
+  const eduCount = Array.isArray(profile?.education) ? profile.education.length : 0;
+  if (expCount <= 1 && eduCount <= 1) return 0;
+
+  let clicks = 0;
+  const maxClicks = 5;
+  const clickedTargets = { experience: 0, education: 0 };
+
+  for (let round = 0; round < maxClicks; round++) {
+    const candidates = [...doc.querySelectorAll('button, a[role="button"], [role="button"]')];
+    let clickedThisRound = false;
+    for (const el of candidates) {
+      if (!isVisibleControl(el) || el.disabled || el.getAttribute?.('aria-disabled') === 'true') continue;
+      if (el.closest?.('jobmedaddy-panel')) continue;
+      const text = el.innerText || el.textContent || el.getAttribute?.('aria-label') || '';
+      const kind = classifyAddSectionButton(text);
+      if (!kind || kind === 'generic') continue;
+      const needed = kind === 'experience' ? expCount - 1 : eduCount - 1;
+      if (clickedTargets[kind] >= needed) continue;
+
+      const beforeCount = scanApplicationControls(doc).length;
+      clickNode(el);
+      clickedTargets[kind] += 1;
+      clicks += 1;
+      clickedThisRound = true;
+      await sleep(250);
+      const afterCount = scanApplicationControls(doc).length;
+      if (afterCount <= beforeCount) {
+        // Stop clicking this section if the DOM didn't add any new controls.
+        clickedTargets[kind] = needed;
+      }
+      break;
+    }
+    if (!clickedThisRound) break;
+  }
+  return clicks;
+}
+
 export async function autofillDocument(doc, { profile, resumeFile, job, learned = [] }) {
   profile = profile && typeof profile === 'object' ? profile : {};
+  await expandRepeatableSections(doc, profile);
   const report = createAutofillReport();
   initializeTodo(report, scanAutofillTodo(doc));
   const repeatIndices = new Map();
   const processed = new WeakSet();
+  const queuedChoiceGroups = new WeakSet();
   const aiJobs = [];
+  let aiFlushPromise = Promise.resolve();
   let resumeAttached = false;
 
   async function processControl(entry) {
     const el = entry.el;
     if (processed.has(el) || !isVisibleControl(el) || isChatField(el)) return;
     processed.add(el);
+    el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     const field = entry.field;
     const label = field.label || field.name || field.tag;
     setTodoStatus(report, label, 'filling');
     const decision = classifyField(field);
+
+    async function addOptionContext(aiField) {
+      if (el.tagName === 'SELECT') {
+        aiField.options = [...el.options]
+          .filter((option) => !isPlaceholderOption(option))
+          .map((option) => option.text);
+      } else if (
+        el.getAttribute?.('role') === 'combobox' ||
+        el.getAttribute?.('aria-haspopup') === 'listbox' ||
+        el.getAttribute?.('aria-haspopup') === 'menu'
+      ) {
+        aiField.options = await inspectCustomDropdownOptions(el);
+      }
+      return aiField;
+    }
 
     if (decision?.kind === 'skip') {
       addSkipped(report, label, decision.reason);
@@ -510,13 +691,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     }
 
     if (!decision) {
-      const aiField = { ...field };
-      if (el.tagName === 'SELECT') {
-        aiField.options = [...el.options]
-          .filter((option) => option.value !== '' && !/^(select|choose|--)/i.test(option.text))
-          .map((option) => option.text)
-          .slice(0, 80);
-      }
+      const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
         kind: 'text',
@@ -558,13 +733,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     if (repeated) repeatIndices.set(key, repeatIndex + 1);
     const value = profileValue(profile, key, repeatIndex);
     if (!value) {
-      const aiField = { ...field };
-      if (el.tagName === 'SELECT') {
-        aiField.options = [...el.options]
-          .filter((option) => option.value !== '' && !/^(select|choose|--)/i.test(option.text))
-          .map((option) => option.text)
-          .slice(0, 80);
-      }
+      const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
         kind: 'text',
@@ -580,6 +749,24 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     } else {
       addFailed(report, label, result.reason);
     }
+  }
+
+  function flushAiJobs() {
+    const processQueue = async () => {
+      while (aiJobs.length) {
+        const batch = aiJobs.splice(0, 20);
+        try {
+          await requestAiAnswers(profile, job, batch, report, learned);
+        } catch (error) {
+          console.warn('JobMeDaddy: AI autofill could not process a field batch.', error);
+          const reason = 'AI could not process these fields. Retry or complete them manually.';
+          if (!report.aiErrors.includes(reason)) report.aiErrors.push(reason);
+          for (const jobItem of batch) addNeedsReview(report, jobItem.label, reason);
+        }
+      }
+    };
+    aiFlushPromise = aiFlushPromise.then(processQueue, processQueue);
+    return aiFlushPromise;
   }
 
   for (const entry of scanApplicationControls(doc)) {
@@ -619,6 +806,11 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     }
   }
 
+  await answerChats(doc, { profile, job, report });
+  await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
+  await flushAiJobs();
+  await runAgenticLoop(doc, { profile, job });
+
   // Application wizards reveal a new page after Next/Continue/Save-and-Continue.
   // This stops at Submit/Apply/Finish and never advances beyond six bounded pages.
   let previousHref = doc.defaultView?.location?.href || doc.location?.href || '';
@@ -646,15 +838,17 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     ]);
     for (const entry of newEntries) await processControl(entry);
     await answerChats(doc, { profile, job, report });
-    await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs);
+    await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
+    await flushAiJobs();
 
     previousHref = afterHref;
     previousSignature = afterSignature;
   }
 
   await answerChats(doc, { profile, job, report });
-  await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs);
-  await requestAiAnswers(profile, job, aiJobs, report, learned);
+  await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
+  await flushAiJobs();
+  await runAgenticLoop(doc, { profile, job });
 
   let observer = null;
   let observerTimer = null;
@@ -673,8 +867,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
           await processControl(entry);
         }
         await answerChats(doc, { profile, job, report });
-        await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs);
-        await requestAiAnswers(profile, job, aiJobs, report, learned);
+        await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
+        await flushAiJobs();
       }, 150);
     });
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });

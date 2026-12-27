@@ -2,7 +2,7 @@
 
 ## Purpose
 
-JobMeDaddy is a Chrome extension (Manifest V3) for job applications. It parses your PDF or DOCX resume once and keeps it in your browser. On job pages (Greenhouse, Lever, Naukri, Indeed, LinkedIn, and a generic fallback) it reads the posting, scores how well you match, and shows the result in a side panel. It also ranks and filters job search results, tracks the applications you mark as applied, autofills application forms, and drafts outreach emails in Gmail. It never clicks Submit. Data stays in `chrome.storage.local`; the only outside request is to the Gemini API, and only when you add your own key for AI outreach.
+JobMeDaddy is a Chrome extension (Manifest V3) for job applications. It parses your PDF or DOCX resume once and keeps it in your browser. On job pages (Greenhouse, Lever, Naukri, Indeed, LinkedIn, and a generic fallback) it reads the posting, scores how well you match, and shows the result in a side panel. It also ranks and filters job search results, tracks the applications you mark as applied, autofills application forms, and drafts outreach emails in Gmail. It never clicks Submit. Data stays in `chrome.storage.local`; Gemini requests are optional and use the user's key for unresolved autofill answers or outreach.
 
 ## Stack
 
@@ -19,6 +19,7 @@ JobMeDaddy is a Chrome extension (Manifest V3) for job applications. It parses y
 <!-- devkit:begin structure -->
 - `brag-output-2026-12-21-124857/`
 - `extension/`
+- `reference/`
 - `release/`
 - `scripts/`
 - `src/`

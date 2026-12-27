@@ -28,11 +28,13 @@ test('autofill report distinguishes success, failure, skipped and review', () =>
 test('merged reports keep learned ids unique', () => {
   const first = createAutofillReport();
   first.learnedIds.push('answer-1');
+  first.aiErrors.push('Gemini quota reached.');
   const second = createAutofillReport();
   second.learnedIds.push('answer-1', 'answer-2');
-
+  second.aiErrors.push('Gemini quota reached.', 'Check the API key.');
   const merged = mergeAutofillReports([first, second]);
   assert.deepEqual(merged.learnedIds, ['answer-1', 'answer-2']);
+  assert.deepEqual(merged.aiErrors, ['Gemini quota reached.', 'Check the API key.']);
 });
 
 test('todo items move from pending to success or review', () => {
@@ -48,4 +50,15 @@ test('todo items move from pending to success or review', () => {
   assert.equal(report.todo[0].status, 'success');
   assert.equal(report.todo[1].status, 'needs_review');
   assert.equal(report.todo[1].reason, 'No profile value');
+});
+
+test('todo initialization preserves scan-time filled and skipped statuses', () => {
+  const report = createAutofillReport();
+  initializeTodo(report, [
+    { label: 'First name', type: 'text', status: 'success' },
+    { label: 'Gender', type: 'dropdown', status: 'skipped', reason: 'demographic question' },
+    { label: 'Country', type: 'dropdown', status: 'pending' },
+  ]);
+  assert.deepEqual(report.todo.map((item) => item.status), ['success', 'skipped', 'pending']);
+  assert.equal(report.todo[1].reason, 'demographic question');
 });

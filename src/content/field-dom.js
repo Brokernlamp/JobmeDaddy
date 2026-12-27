@@ -1,4 +1,5 @@
 // DOM helpers shared by autofill and learning. Read-only: nothing here writes to the page.
+import { computeAccessibleName } from 'dom-accessibility-api';
 import { isPlaceholderOption } from '../core/options.js';
 
 // Checkboxes and radios are handled as groups in dom-fill.js, so they are not "usable" fields here.
@@ -46,6 +47,7 @@ export function hasValue(el) {
     const chosen = el.selectedOptions[0];
     return Boolean(chosen) && !isPlaceholderOption({ text: chosen.text, value: chosen.value });
   }
+  if (el.isContentEditable) return Boolean(String(el.innerText || el.textContent || '').trim());
   if (isCombobox(el) && comboboxCommitted(el)) return true;
   return String(el.value || '').trim() !== '';
 }
@@ -54,7 +56,7 @@ export function hasValue(el) {
 export function readValue(el) {
   if (el.tagName !== 'SELECT') return el.value;
   const chosen = el.selectedOptions[0];
-  return chosen && chosen.value !== '' ? chosen.text : '';
+  return chosen && !isPlaceholderOption(chosen) ? chosen.text : '';
 }
 
 /** First non-empty line of a block, cut to a short length. Used as a fallback question text. */
@@ -79,14 +81,51 @@ export function groupQuestion(el, doc) {
   return group?.getAttribute('aria-label') || firstLine(contextText(el));
 }
 
-/** Visible label text for a control: <label>, aria and placeholder. Does not include the field name. */
-export function fieldLabel(el, doc) {
-  const parts = [];
-  if (el.labels) parts.push(...[...el.labels].map((label) => label.innerText));
-  for (const id of (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)) {
-    parts.push(doc.getElementById(id)?.innerText || '');
+/** Resolves an element id inside the node's own root (including an open shadow root) before falling back to document. */
+function getElementByIdInRoot(root, id, doc) {
+  if (!id) return null;
+  if (root && typeof root.getElementById === 'function') {
+    const local = root.getElementById(id);
+    if (local) return local;
   }
-  parts.push(el.getAttribute('aria-label') || '', el.getAttribute('placeholder') || '');
+  if (root && typeof root.querySelector === 'function') {
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
+    const local = root.querySelector(`#${escaped}`);
+    if (local) return local;
+  }
+  return doc?.getElementById?.(id) || null;
+}
+
+/** Accessible name via W3C accname (dom-accessibility-api), with shadow-root aria-labelledby and minimal-DOM fallback. */
+export function fieldLabel(el, doc) {
+  if (!el) return '';
+  const root = el.getRootNode?.() || doc;
+  const labelledBy = (el.getAttribute?.('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+
+  // If aria-labelledby targets IDs inside an open shadow root, resolve them in that root first
+  // because document.getElementById cannot see into shadow DOM.
+  if (labelledBy.length && root && root !== doc) {
+    const shadowParts = labelledBy
+      .map((id) => getElementByIdInRoot(root, id, doc))
+      .map((node) => String(node?.innerText || node?.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (shadowParts.length) return shadowParts.join(' ');
+  }
+
+  try {
+    const computed = String(computeAccessibleName(el) || '').replace(/\s+/g, ' ').trim();
+    if (computed) return computed;
+  } catch {
+    // Minimal test stubs may not implement full DOM interfaces required by dom-accessibility-api.
+  }
+
+  const parts = [];
+  if (el.labels) parts.push(...[...el.labels].map((label) => label.innerText || label.textContent || ''));
+  for (const id of labelledBy) {
+    const node = getElementByIdInRoot(root, id, doc);
+    parts.push(node?.innerText || node?.textContent || '');
+  }
+  parts.push(el.getAttribute?.('aria-label') || '', el.getAttribute?.('placeholder') || '');
   const unique = [];
   for (const part of parts) {
     const clean = String(part || '').replace(/\s+/g, ' ').trim();
@@ -101,17 +140,23 @@ export function fieldLabel(el, doc) {
  */
 export function describeField(el, doc) {
   const rawLabel = fieldLabel(el, doc);
+  const contextRoot = questionBlock(el);
   return {
     label: rawLabel || fallbackLabel(el),
     name: el.name || el.id || '',
-    type: el.type,
+    domId: el.id || '',
+    type: String(el.type || '').toLowerCase(),
     tag: el.tagName.toLowerCase(),
+    role: el.getAttribute('role') || '',
+    placeholder: el.getAttribute('placeholder') || '',
+    ariaLabel: el.getAttribute('aria-label') || '',
+    ariaDescription: el.getAttribute('aria-description') || '',
     autocomplete: el.autocomplete,
     required: isRequired(el, rawLabel),
-    context: [
+    context: sanitizeDomContext([
       contextText(el),
       ...(el.getAttribute?.('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.innerText || ''),
-    ].filter(Boolean).join(' ').slice(0, 500),
+    ].filter(Boolean).join(' '), contextRoot, el),
   };
 }
 
@@ -125,6 +170,33 @@ function fallbackLabel(el) {
 /** Text of the form block around a control. Used as a tie-breaker when two questions share a label. */
 export function contextText(el) {
   return (questionBlock(el)?.innerText || '').slice(0, 300);
+}
+
+/** Removes values already entered in nearby controls before their surrounding text is sent to AI. */
+export function sanitizeDomContext(text, root, extraControl = null) {
+  let safeText = String(text || '');
+  const controls = root?.querySelectorAll
+    ? [...root.querySelectorAll('input, textarea, select, [contenteditable="true"], [role="combobox"], button[aria-haspopup="listbox"], button[aria-haspopup="menu"]')]
+    : [];
+  if (extraControl && !controls.includes(extraControl)) controls.push(extraControl);
+  for (const control of controls) {
+    const type = String(control.type || '').toLowerCase();
+    const values = [
+      ['checkbox', 'radio', 'hidden'].includes(type) ? '' : control.value,
+      ...(control.selectedOptions ? [...control.selectedOptions].map((option) => option.textContent) : []),
+      control.isContentEditable ? control.innerText || control.textContent : '',
+      control.matches?.('button, [role="combobox"]') ? control.innerText || control.textContent : '',
+    ];
+    for (const value of values) {
+      const current = String(value || '').trim();
+      if (current.length >= 2 && current.length <= 500) {
+        const escaped = current.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const boundaryMatch = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'giu');
+        safeText = safeText.replace(boundaryMatch, '$1[existing value]');
+      }
+    }
+  }
+  return safeText.replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
 function questionBlock(el) {

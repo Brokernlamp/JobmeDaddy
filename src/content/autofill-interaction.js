@@ -1,6 +1,25 @@
 import { isPlaceholderOption, matchOption, normalizeOption } from '../core/options.js';
+import { queryAllDeep } from './form-scanner.js';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Give framework-controlled controls one paint to commit state before verification. */
+export function waitForRender(el) {
+  const view = el?.ownerDocument?.defaultView;
+  if (typeof view?.requestAnimationFrame !== 'function') return sleep(40);
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    timer = setTimeout(finish, 80);
+    view.requestAnimationFrame(() => view.requestAnimationFrame(finish));
+  });
+}
 
 export function setNativeValue(el, value) {
   const tag = el.tagName;
@@ -83,15 +102,18 @@ export function verifyTextValue(el, wanted) {
   return Boolean(want && normalizedValue(actual) === want);
 }
 
-export function fillNativeSelect(el, wanted) {
+export async function fillNativeSelect(el, wanted) {
   if (!el || el.tagName !== 'SELECT') return { ok: false, reason: 'Not a native select' };
   const usable = [...el.options].filter((option) => !isPlaceholderOption(option));
   const index = matchOption(usable, wanted);
   if (index < 0) return { ok: false, reason: 'No matching option available' };
   const option = usable[index];
-  setNativeValue(el, option.value);
+  const optionIndex = [...el.options].indexOf(option);
+  if (option.value === '' && optionIndex >= 0) el.selectedIndex = optionIndex;
+  else setNativeValue(el, option.value);
   dispatchInput(el, option.text);
   dispatchBlur(el);
+  await waitForRender(el);
   const chosen = el.selectedOptions?.[0];
   const ok = chosen && !isPlaceholderOption(chosen) && normalizeOption(chosen.text) === normalizeOption(option.text);
   return ok
@@ -99,7 +121,7 @@ export function fillNativeSelect(el, wanted) {
     : { ok: false, reason: 'The browser did not retain the selected option' };
 }
 
-export function fillNativeMultiSelect(el, wantedValues) {
+export async function fillNativeMultiSelect(el, wantedValues) {
   if (!el || el.tagName !== 'SELECT' || !el.multiple) return { ok: false, reason: 'Not a native multi-select' };
   const wanted = (wantedValues || []).map(normalizeOption).filter(Boolean);
   const selected = [];
@@ -111,6 +133,7 @@ export function fillNativeMultiSelect(el, wantedValues) {
   }
   dispatchInput(el);
   dispatchBlur(el);
+  await waitForRender(el);
   const actual = [...el.selectedOptions].map((option) => normalizeOption(option.text));
   const ok = wanted.every((value) => actual.includes(value));
   return ok
@@ -125,31 +148,84 @@ function visible(node) {
   return !(style && (style.display === 'none' || style.visibility === 'hidden'));
 }
 
+function findByIdDeep(root, id) {
+  if (!root || !id) return null;
+  return root.getElementById?.(id) || queryAllDeep(root, '[id]').find((node) => node.id === id) || null;
+}
+
+function closestAcrossShadowRoots(el, selector) {
+  let node = el;
+  while (node) {
+    const match = node.closest?.(selector);
+    if (match) return match;
+    const root = node.getRootNode?.();
+    if (!root?.host) break;
+    node = root.host;
+  }
+  return null;
+}
+
 export function optionScope(el) {
   const doc = el.ownerDocument;
+  const root = el.getRootNode?.() || doc;
   const ids = [el.getAttribute?.('aria-controls'), el.getAttribute?.('aria-owns')].filter(Boolean);
   for (const id of ids) {
-    const node = doc.getElementById(id);
+    const node = findByIdDeep(root, id) || findByIdDeep(doc, id);
     if (node) return node;
   }
-  return el.closest?.('[role="combobox"], [role="listbox"], [class*="dropdown" i], [class*="menu" i], [class*="popover" i], [class*="popup" i]') || doc;
+  return closestAcrossShadowRoots(
+    el,
+    '[role="combobox"], [role="listbox"], [class*="dropdown" i], [class*="menu" i], [class*="popover" i], [class*="popup" i]',
+  ) || root || doc;
 }
 
 export function getVisibleOptions(el) {
   const scope = optionScope(el);
   const doc = el.ownerDocument;
+  const root = el.getRootNode?.() || doc;
+  const ids = [el.getAttribute?.('aria-controls'), el.getAttribute?.('aria-owns')].filter(Boolean);
+  const hasExplicitScope = ids.some((id) => findByIdDeep(root, id) || findByIdDeep(doc, id));
   const selector =
-    '[role="option"]:not([aria-disabled="true"]), [role="menuitem"]:not([aria-disabled="true"]), li[role="option"]:not([aria-disabled="true"]), [data-option]:not([aria-disabled="true"]), [class*="option"]:not([aria-disabled="true"])';
+    '[role="option"]:not([aria-disabled="true"]), [role="menuitem"]:not([aria-disabled="true"]), [data-option]:not([aria-disabled="true"]), [data-testid*="option" i]:not([aria-disabled="true"]), [id*="option" i]:not([aria-disabled="true"]), [class*="option" i]:not([aria-disabled="true"])';
   let nodes = scope && typeof scope.querySelectorAll === 'function'
-    ? [...scope.querySelectorAll(selector)]
+    ? queryAllDeep(scope, selector)
     : [];
-  if (nodes.length === 0 && scope !== doc) {
-    nodes = [...doc.querySelectorAll(selector)];
+  if (
+    nodes.length === 0 &&
+    (scope?.getAttribute?.('role') === 'listbox' || hasExplicitScope) &&
+    typeof scope.querySelectorAll === 'function'
+  ) {
+    nodes = queryAllDeep(scope, 'button:not([disabled]), li, [tabindex="-1"], :scope > *');
   }
-  return nodes.filter((node) => visible(node) && !node.closest?.('jobmedaddy-panel'));
+  if (nodes.length === 0) {
+    const linkedListboxes = hasExplicitScope
+      ? queryAllDeep(scope, '[role="listbox"]').filter(visible)
+      : [];
+    const visibleListboxes = linkedListboxes.length
+      ? linkedListboxes
+      : !hasExplicitScope
+        ? queryAllDeep(doc, '[role="listbox"]').filter(visible)
+        : [];
+    const listboxScopes = visibleListboxes.length === 1 ? visibleListboxes : [];
+    nodes = listboxScopes.flatMap((listbox) => (
+      queryAllDeep(listbox, 'button:not([disabled]), li, [tabindex="-1"], :scope > *')
+    ));
+  }
+  if (nodes.length === 0 && scope !== doc && !hasExplicitScope) {
+    nodes = queryAllDeep(doc, selector);
+  }
+  const seenLabels = new Set();
+  return nodes.filter((node) => {
+    if (!visible(node) || node.closest?.('jobmedaddy-panel')) return false;
+    const text = String(node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
+    const normalized = normalizeOption(text);
+    if (!normalized || seenLabels.has(normalized)) return false;
+    seenLabels.add(normalized);
+    return true;
+  });
 }
 
-export async function waitForOptions(el, attempts = 20, delayMs = 100) {
+export async function waitForOptions(el, attempts = 20, delayMs = 35) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const options = getVisibleOptions(el);
     if (options.length) return options;
@@ -158,20 +234,79 @@ export async function waitForOptions(el, attempts = 20, delayMs = 100) {
   return [];
 }
 
+export async function inspectCustomDropdownOptions(el) {
+  if (!el) return [];
+  let options = getVisibleOptions(el);
+  let openedByUs = false;
+  if (!options.length) {
+    clickNode(el);
+    openedByUs = true;
+    options = await waitForOptions(el);
+  }
+
+  const labels = [...new Set(
+    options
+      .map((option) => String(option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean),
+  )].slice(0, 500);
+
+  if (openedByUs) {
+    try {
+      const KeyboardEventCtor = el.ownerDocument?.defaultView?.KeyboardEvent || globalThis.KeyboardEvent;
+      if (KeyboardEventCtor) {
+        el.dispatchEvent(new KeyboardEventCtor('keydown', { bubbles: true, key: 'Escape' }));
+      }
+    } catch {}
+  }
+  return labels;
+}
+
+async function waitForDropdownCommit(el, wanted, timeoutMs = 1200, delayMs = 50) {
+  const want = normalizedValue(wanted);
+  const deadline = Date.now() + timeoutMs;
+  const commitSelector =
+    '[class*="single-value" i], [class*="singleValue" i], [data-testid*="value" i], [aria-selected="true"]';
+
+  while (true) {
+    const options = getVisibleOptions(el);
+    const optionSelected = options.some((option) => (
+      (option.getAttribute?.('aria-selected') === 'true' || option.getAttribute?.('data-selected') === 'true') &&
+      normalizedValue(option.innerText || option.textContent || '') === want
+    ));
+    const root = closestAcrossShadowRoots(
+      el,
+      '[class*="container"], [class*="dropdown"], [class*="select"], [role="combobox"]',
+    );
+    const commitRoot = root || el.getRootNode?.() || el.ownerDocument;
+    const committedNode = queryAllDeep(commitRoot, commitSelector).find(visible);
+    const committedText = committedNode?.innerText || committedNode?.textContent || '';
+    const exactCommit = [
+      textControlValue(el),
+      committedText,
+      el.innerText || '',
+    ].some((value) => normalizedValue(value) === want);
+    const popupClosed = options.length === 0;
+    if (optionSelected || (committedNode ? exactCommit : exactCommit && popupClosed)) return true;
+    if (Date.now() >= deadline) return false;
+    await sleep(delayMs);
+  }
+}
+
 export async function fillCustomDropdown(el, wanted) {
   if (!el || !wanted) return { ok: false, reason: 'Missing dropdown or profile value' };
   el.focus?.();
   clickNode(el);
-  await sleep(120);
+  await sleep(35);
 
   let search = null;
   if (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
     search = el;
   } else {
     const scope = optionScope(el);
-    search =
-      scope?.querySelector?.('input:not([disabled]):not([type="hidden"]), [role="searchbox"]:not([aria-disabled="true"]), [contenteditable="true"]') ||
-      null;
+    search = queryAllDeep(
+      scope,
+      'input:not([disabled]):not([type="hidden"]), [role="searchbox"]:not([aria-disabled="true"]), [contenteditable="true"]',
+    ).find(visible) || null;
   }
 
   if (search) {
@@ -199,29 +334,7 @@ export async function fillCustomDropdown(el, wanted) {
 
   const option = options[index];
   clickNode(option);
-  await sleep(120);
-
-  const optionSelected =
-    option.getAttribute?.('aria-selected') === 'true' ||
-    option.getAttribute?.('data-selected') === 'true';
-  const root = el.closest?.('[class*="container"], [class*="dropdown"], [class*="select"], [role="combobox"]');
-  const committedNode = root?.querySelector?.(
-    '[class*="single-value" i], [class*="singleValue" i], [data-testid*="value" i], [aria-selected="true"]',
-  );
-  const committed = [
-    textControlValue(el),
-    el.getAttribute?.('aria-label') || '',
-    el.innerText || '',
-    committedNode?.innerText || committedNode?.textContent || '',
-  ].join(' ');
-  const want = normalizedValue(wanted);
-  const exactCommit =
-    normalizedValue(textControlValue(el)) === want ||
-    normalizedValue(committedNode?.innerText || committedNode?.textContent || '') === want ||
-    normalizedValue(el.innerText || '') === want;
-  const remainingOptions = getVisibleOptions(el);
-  const popupClosed = remainingOptions.length === 0;
-  const ok = optionSelected || (committedNode ? exactCommit : exactCommit && popupClosed);
+  const ok = await waitForDropdownCommit(el, wanted);
   if (!ok) return { ok: false, reason: 'The custom dropdown did not verify the selected value' };
   dispatchBlur(el);
   return { ok: true, value: wanted };

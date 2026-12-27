@@ -7,8 +7,42 @@ import {
   isNaukriDrawerCandidate,
   isNaukriExternalApplyText,
   isNaukriHost,
+  naukriJobAgeFromUrl,
+  naukriExperienceFromUrl,
+  naukriUrlWithExperience,
+  naukriUrlWithJobAge,
   shouldCollapseForDrawer,
 } from '../src/core/naukri.js';
+
+test('naukriExperienceFromUrl reads only whole years from 0 to 30', () => {
+  assert.equal(naukriExperienceFromUrl('https://www.naukri.com/sql-jobs?k=sql&experience=0'), '0');
+  assert.equal(naukriExperienceFromUrl('https://www.naukri.com/sql-jobs?experience=31'), '');
+  assert.equal(naukriExperienceFromUrl('https://www.naukri.com/sql-jobs?experience=2.5'), '');
+});
+
+test('naukriUrlWithExperience sets and removes experience and keeps jobAge', () => {
+  const base = 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&jobAge=7';
+  const set = naukriUrlWithExperience(base, 2);
+  assert.equal(set, 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&jobAge=7&experience=2');
+  assert.equal(naukriUrlWithExperience(set, 5), 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&jobAge=7&experience=5');
+  assert.equal(naukriUrlWithExperience(set, ''), base);
+  assert.equal(naukriUrlWithExperience(base, 31), base);
+});
+
+test('naukriJobAgeFromUrl reads only the accepted freshness values', () => {
+  assert.equal(naukriJobAgeFromUrl('https://www.naukri.com/software-engineer-jobs?k=sql&jobAge=7'), '7');
+  assert.equal(naukriJobAgeFromUrl('https://www.naukri.com/software-engineer-jobs?jobAge=5'), '');
+  assert.equal(naukriJobAgeFromUrl('https://www.naukri.com/software-engineer-jobs'), '');
+});
+
+test('naukriUrlWithJobAge sets, replaces and removes jobAge without touching other parameters', () => {
+  const base = 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&l=pune';
+  const set = naukriUrlWithJobAge(base, '3');
+  assert.equal(set, 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&l=pune&jobAge=3');
+  assert.equal(naukriUrlWithJobAge(set, '30'), 'https://www.naukri.com/data-analyst-jobs?k=data%20analyst&l=pune&jobAge=30');
+  assert.equal(naukriUrlWithJobAge(set, ''), base);
+  assert.equal(naukriUrlWithJobAge(base, '9'), base);
+});
 
 test('isNaukriHost matches naukri.com and subdomains only', () => {
   assert.equal(isNaukriHost('www.naukri.com'), true);

@@ -50,3 +50,55 @@ export function isNaukriDrawerCandidate({
 export function shouldCollapseForDrawer({ drawerVisible = false, drawerWasVisible = false, applyFlowActive = false }) {
   return drawerVisible && !drawerWasVisible && applyFlowActive;
 }
+
+// Freshness values Naukri accepts for the jobAge query parameter (days posted).
+export const NAUKRI_JOB_AGE_DAYS = ['1', '3', '7', '15', '30'];
+export const NAUKRI_EXPERIENCE_YEARS = Array.from({ length: 31 }, (_, years) => String(years));
+
+const isJobAge = (value) => NAUKRI_JOB_AGE_DAYS.includes(value);
+const isExperience = (value) => NAUKRI_EXPERIENCE_YEARS.includes(value);
+
+/** The value of a Naukri query parameter when it passes isValid, otherwise ''. */
+function naukriParamFromUrl(href, key, isValid) {
+  try {
+    const value = new URL(href).searchParams.get(key) || '';
+    return isValid(value) ? value : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Returns the URL with one query parameter set, or removed when the value is not valid (for example '' for "any").
+ * Other query parameters keep their original encoding.
+ */
+function naukriUrlWithParam(href, key, value, isValid) {
+  const url = new URL(href);
+  const parts = url.search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter((part) => part && !part.startsWith(`${key}=`));
+  if (isValid(value)) parts.push(`${key}=${value}`);
+  url.search = parts.join('&');
+  return url.href;
+}
+
+/** The jobAge value in a Naukri URL (for example "7"), or '' when there is no valid freshness filter. */
+export function naukriJobAgeFromUrl(href) {
+  return naukriParamFromUrl(href, 'jobAge', isJobAge);
+}
+
+/** Returns the URL with jobAge set to the given day count, or removed for '' (any time). */
+export function naukriUrlWithJobAge(href, days) {
+  return naukriUrlWithParam(href, 'jobAge', String(days), isJobAge);
+}
+
+/** The experience value in a Naukri URL (for example "2"), or '' when there is no experience filter. */
+export function naukriExperienceFromUrl(href) {
+  return naukriParamFromUrl(href, 'experience', isExperience);
+}
+
+/** Returns the URL with experience set to the given years (0 to 30), or removed for '' (any experience). */
+export function naukriUrlWithExperience(href, years) {
+  return naukriUrlWithParam(href, 'experience', String(years), isExperience);
+}

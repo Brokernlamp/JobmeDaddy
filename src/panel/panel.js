@@ -3,8 +3,9 @@ import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.j
 import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
-import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl } from '../core/outreach.js';
-import { getGeminiApiKey, getListingFilter, getProfile, saveListingFilter, saveProfile } from '../shared/storage.js';
+import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
+import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
+import { getGeminiApiKey, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
 import { confirmLearned, deleteLearned, editLearned, getLearnedFields } from '../shared/learned-store.js';
 import { deleteApplication, getApplications, recordApplied, updateApplicationStatus } from '../shared/applications-store.js';
 import { el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
@@ -46,6 +47,8 @@ export function createPanel() {
 
   const $ = (id) => root.getElementById(id);
   const tab = root.querySelector('.tab');
+  $('naukri-experience').innerHTML = '<option value="">Any experience</option>'
+    + NAUKRI_EXPERIENCE_YEARS.map((years) => `<option value="${years}">${years} ${years === '1' ? 'year' : 'years'}</option>`).join('');
   let isOpen = false;
   let selectedTab = null;
   let ranked = { href: '', listing: null, sorted: false };
@@ -171,6 +174,7 @@ export function createPanel() {
       $('ai-settings-status').textContent = aiKey ? 'Gemini AI: configured' : 'Gemini AI: not configured';
       $('configure-ai').textContent = aiKey ? 'Change API key' : 'Set API key';
       $('autofill').disabled = !profile;
+      $('screen-autofill').disabled = !profile;
       $('autofill-hint').hidden = !!profile;
       $('rank').disabled = !profile;
       listingFilter = await getListingFilter();
@@ -235,6 +239,10 @@ export function createPanel() {
 
       // The sort applies to the page it was run on. A new URL starts again from the page order.
       $('listings-card').hidden = !isListing;
+      // Naukri freshness filter: shown on any Naukri page that is not a single job posting.
+      $('naukri-card').hidden = !(isNaukriHost(location.hostname) && !hasJob);
+      $('naukri-job-age').value = naukriJobAgeFromUrl(location.href);
+      $('naukri-experience').value = naukriExperienceFromUrl(location.href);
       if (!isListing || ranked.href !== location.href) {
         resetListings();
         if (isListing && isFilterActive(listingFilter)) await runListings(false);
@@ -357,10 +365,14 @@ export function createPanel() {
     button.disabled = true;
     button.textContent = 'Scanning...';
     setStatus('Scanning application and identifying fields...');
-    const busyTodo = applicationTodo.map((item) => ({
-      ...item,
-      status: item.status === 'success' ? 'success' : 'pending',
-    }));
+    const busyTodo = applicationTodo.map((item) => {
+      const keepStatus = item.status === 'success' || item.status === 'skipped';
+      return {
+        ...item,
+        status: keepStatus ? item.status : 'pending',
+        reason: keepStatus ? item.reason : '',
+      };
+    });
     renderApplicationTodo(busyTodo, true);
     setError('');
     try {
@@ -381,6 +393,31 @@ export function createPanel() {
       setError(error.message);
     } finally {
       button.textContent = AUTOFILL_LABEL;
+      button.disabled = false;
+      setStatus('');
+    }
+  }
+
+  const SCREEN_AUTOFILL_LABEL = 'AI screen autofill';
+
+  // Sends the visible tab to Gemini. The AI picks the fields, and the content script fills them.
+  async function onScreenAutofill() {
+    const button = $('screen-autofill');
+    button.disabled = true;
+    button.textContent = 'AI is reading the screen...';
+    setStatus('Sharing the visible page with the AI. It fills only what it can see.');
+    setError('');
+    try {
+      const { report } = await send({ type: 'SCREEN_AUTOFILL' });
+      $('fill-report').replaceChildren(...reportNodes(report));
+      $('fill-report').hidden = false;
+      updateApplyCard();
+      setActiveTab('apply');
+      $('fill-report').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      button.textContent = SCREEN_AUTOFILL_LABEL;
       button.disabled = false;
       setStatus('');
     }
@@ -472,20 +509,29 @@ export function createPanel() {
           const draft = buildOutreachDraft({ profile });
 
           for (const email of item.emails) {
-            const btn = el('button', `Send Email (${email})`, 'small confirm');
+            const alreadySent = hasSentOutreachForRole(logs, { recipient: email, roleTitle: item.roleTitle, channel: 'email' });
+            const btn = el('button', alreadySent ? `Already Sent (${email})` : `Send Email (${email})`, 'small confirm');
             btn.type = 'button';
+            if (alreadySent) {
+              btn.disabled = true;
+              btn.title = 'Mail already sent for this job role';
+            }
             btn.addEventListener('click', async () => {
               btn.disabled = true;
               btn.textContent = 'Preparing...';
               try {
-                const finalDraft = draft;
+                const finalDraft = buildOutreachDraft({
+                  profile,
+                  keywords: $('outreach-keywords').value,
+                  hasResume: Boolean(await getResumeFile()),
+                });
                 await send({
                   type: 'OPEN_GMAIL_COMPOSE',
                   to: email,
                   subject: finalDraft.subject,
                   body: finalDraft.body,
                 }).catch(() => {
-                  window.open(buildGmailComposeUrl({ to: email, ...finalDraft }), '_blank', 'noopener');
+                  window.open(buildGmailComposeUrl({ to: email, ...buildOutreachDraft({ profile, keywords: $('outreach-keywords').value }) }), '_blank', 'noopener');
                 });
                 await send({
                   type: 'RECORD_OUTREACH',
@@ -615,6 +661,7 @@ export function createPanel() {
     }
   });
   $('autofill').addEventListener('click', onAutofill);
+  $('screen-autofill').addEventListener('click', onScreenAutofill);
   $('rank').addEventListener('click', () => runListings(!ranked.sorted));
   $('filter-min').addEventListener('change', onFilterChange);
   $('filter-mode').addEventListener('change', onFilterChange);
@@ -624,6 +671,15 @@ export function createPanel() {
   $('filter-salary').addEventListener('change', onFilterChange);
   $('filter-applied').addEventListener('change', onFilterChange);
   $('filter-reset').addEventListener('click', onFilterReset);
+  // Naukri applies jobAge on the server, so picking a value reloads the results page with the new URL.
+  $('naukri-job-age').addEventListener('change', (event) => {
+    const next = naukriUrlWithJobAge(location.href, event.target.value);
+    if (next !== location.href) location.assign(next);
+  });
+  $('naukri-experience').addEventListener('change', (event) => {
+    const next = naukriUrlWithExperience(location.href, event.target.value);
+    if (next !== location.href) location.assign(next);
+  });
   $('reupload').addEventListener('click', () => {
     send({ type: 'OPEN_OPTIONS' }).catch((error) => setError(error.message));
   });
@@ -667,18 +723,34 @@ export function createPanel() {
     waBtn.disabled = true;
     statusEl.hidden = false;
     const profile = await getProfile();
-    const draft = buildOutreachDraft({ profile });
+    const draft = buildOutreachDraft({
+      profile,
+      keywords: $('outreach-keywords').value,
+      hasResume: Boolean(await getResumeFile()),
+    });
+
 
     // Recipients are added to the To field in batches, so only one compose tab opens at a time.
     const recipients = [];
     const seen = new Set();
+    let skippedAlreadySent = 0;
     for (const item of targets) {
       for (const email of item.emails) {
         const key = email.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
+        if (hasSentOutreachForRole(logs, { recipient: email, roleTitle: item.roleTitle, channel: 'email' })) {
+          skippedAlreadySent++;
+          continue;
+        }
         recipients.push({ email, item });
       }
+    }
+    if (!recipients.length) {
+      statusEl.textContent = 'Mail already sent for this job role to all selected recipients.';
+      btn.disabled = false;
+      waBtn.disabled = false;
+      return;
     }
     const batches = [];
     for (let i = 0; i < recipients.length; i += BULK_EMAIL_BATCH_SIZE) {
@@ -716,7 +788,8 @@ export function createPanel() {
           sentCount++;
         }
       }
-      statusEl.textContent = `Opened ${batches.length} Gmail compose tab(s) and logged ${sentCount} recipient(s). Check each tab's resume before sending.`;
+      const skippedNote = skippedAlreadySent ? ` (Skipped ${skippedAlreadySent} already sent for this role.)` : '';
+      statusEl.textContent = `Opened ${batches.length} Gmail compose tab(s) and logged ${sentCount} recipient(s).${skippedNote} Check each tab's resume before sending.`;
       await renderOutreachData(false);
     } catch (err) {
       setError(err.message);
@@ -782,12 +855,15 @@ export function createPanel() {
     try {
       const filters = await send({ type: 'GENERATE_LINKEDIN_QUERIES' });
       const queries = filters?.queries || [];
+      if (filters?.error) {
+        setError(`AI search could not run. Showing profile-based suggestions instead. ${filters.error}`);
+      }
       if (filters?.roleTitle) {
         $('market-filter-summary').textContent =
           `Market target: ${filters.roleTitle} · ${filters.experienceLevel} · ${filters.workMode}`;
       }
       renderQueryChips(queries);
-      if (queries[0]) {
+      if (queries[0] && !filters?.error) {
         await send({ type: 'OPEN_TAB', url: buildLinkedInContentSearchUrl(queries[0]) });
       }
     } catch (error) {

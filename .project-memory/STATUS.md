@@ -2,25 +2,31 @@
 
 ## Current state
 
-The extension is at v1.0.2 on `phase-2` and `main`. v1.0.2 includes the score-style fix from `30a033b`. The web app and sync were removed. The release zip is built with `npm run release`. Features are built and unit-tested. `npm test` passes 101/101 tests.
+The extension is v1.0.2, and current development is on `phase-3-automation`. The web app and sync were removed. The latest committed changes are through `5ab3614`; the generic-site access, AI autofill reliability, and Apply checklist accuracy work is currently uncommitted. `npm test` passes 162 tests and `npm run build` succeeds.
 
 In progress or blocked:
-- Glassdoor scoring, form auto-detect on any site, outreach generic drafts and bulk batches, and memory drag-and-drop are implemented but not committed or verified live (T-036 to T-039).
+- Glassdoor scoring, generic form detection, outreach batching, drag-and-drop memory and paginated form navigation still have live checks outstanding (T-036 to T-039, T-046).
+- Generic HTTPS permissions and AI autofill field handling are implemented and covered by tests, but still need a live Chrome check on an unlisted application site (T-047).
+- The Apply checklist now marks prefilled fields complete, restricted fields skipped with a reason, and animates pending rows only while autofill is running (T-048).
+- Meaningful native select options with empty HTML values are recognized, selectable, and available to AI option context instead of being mistaken for placeholders (T-049).
+- Gemini key, quota, network, timeout, server, and empty-response errors now produce recovery guidance in the Apply report while other fields continue filling (T-050).
+- Long dropdown lists now prioritize candidate-supported options within a 40-choice AI prompt, custom option lookup crosses open shadow roots, delayed commits are polled for up to 1.2 seconds, and plain buttons are guarded (T-051). All 166 tests pass and the extension builds.
+- Unresolved custom dropdowns are briefly inspected before AI runs, including plain-button listbox options; choices are added to the bounded prompt and the selected option is reopened and verified. Work-history evidence now helps rank responsibility choices (T-052). All 169 tests pass and the extension builds; live Indeed verification remains blocked by the shared browser's offline page.
 - Live browser checks are not done: loading `dist/` unpacked in Chrome, Greenhouse and Lever autofill, Indeed and Naukri listing checks, and the toolbar icon on non-job pages (T-013, T-014, T-016).
 - Naukri chat-box selectors are blocked until the live drawer's markup is provided (T-015).
 - Product decisions still need confirmation (T-017).
-- The GitHub Release for v1.0.2 is created manually from `release/JobMeDaddy-v1.0.2.zip`.
+- The v1.0.2 release zip is built with `npm run release`.
 
 ## Git snapshot
 
 <!-- devkit:begin git-snapshot -->
-- Branch: phase-3-automation
-- Latest commit: e6ba778
-- Uncommitted changes: 7
+- Branch: phase-3-autoapply-engine
+- Latest commit: 5ab3614
+- Uncommitted changes: 51
 - Recent commits:
+  - 5ab3614 fix: guard malformed DOM input types
   - e6ba778 perf: batch and cache autofill AI answers
   - 8347129 feat: add intelligent phase 3 autofill
   - 84bd910 fix: prevent duplicate Glassdoor listing badges
   - bd47164 docs: update project memory for v1.0.2
-  - a557ba1 chore: release v1.0.2
 <!-- devkit:end git-snapshot -->

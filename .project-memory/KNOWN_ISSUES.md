@@ -22,6 +22,8 @@ Cross-frame writes to `learnedFields` can race, because each frame runs its own 
 
 React-select and other custom dropdowns use generic ARIA/DOM patterns; live portal markup is not yet verified. Committing a value depends on the portal rendering an accepted displayed value or a selected ARIA state.
 
+The custom dropdown option capture and selection flow is covered by unit tests, but the reported transient Indeed Responsibilities dropdown still needs live verification. The shared Indeed Apply tab currently reports `ERR_INTERNET_DISCONNECTED`.
+
 The intelligent autofill engine has unit coverage but needs live Chrome fixture checks for Workday-style custom dropdowns, React/Angular controlled inputs, radio/checkbox answers, multi-select fields, date pickers, dynamic forms and repeated sections (T-041).
 
 The Apply-tab checklist and Gemini fallback need live Chrome verification on one real application form. Spinner timing, completion-rate updates, and custom dropdown answers must be checked on a controlled fixture or live portal (T-042).
@@ -46,6 +48,8 @@ The v1.0.1 release zip shows no match score and a blank Match tab. The fix is in
 
 Glassdoor selectors are unverified. Auto-open on Glassdoor needs a non-generic adapter result, so it stays off if those selectors miss (T-036).
 
-Form auto-detect runs on every https page and needs `https://*/*` content-script matches. Chrome shows an "all websites" warning at install. Detection is a heuristic and may open on a non-job form or miss an unusual one (T-037).
+Form auto-detect and generic application autofill run on HTTPS pages. `scripting.executeScript` needs `https://*/*` host access, so Chrome shows an "all websites" warning at install. Detection is a heuristic and may open on a non-job form or miss an unusual one (T-037, T-047). Generic host permission and the AI field workflow still need live Chrome verification.
 
 Bulk email puts up to 50 addresses in one To field, so recipients can see each other. Gmail's DOM is needed for the resume attachment, and the flow is untested end to end (T-038).
+
+AI screen autofill is not verified in a real browser. Screenshot capture (`captureVisibleTab`), Gemini inline image support, and coordinate accuracy are untested. It cannot fill forms inside iframes, and forms longer than 6 scroll steps are only partly filled. Labels come from the model, so the report is the safety net.

@@ -40,3 +40,20 @@ test('RAG keeps retrieval bounded', () => {
   assert.ok(relevant.length <= 2);
   assert.ok(relevant.reduce((sum, chunk) => sum + chunk.text.length, 0) <= 180);
 });
+
+test('contact evidence is split so unrelated answers do not carry email or phone data', () => {
+  const input = {
+    profile: {
+      contact: {
+        fullName: 'Ada Lovelace',
+        email: 'ada.private@example.com',
+        phone: '555-1234',
+      },
+    },
+    field: { label: 'What is your full name?' },
+  };
+  const relevant = retrieveRelevantContext(input);
+  assert.ok(relevant.some((chunk) => chunk.text.includes('Ada Lovelace')));
+  assert.ok(relevant.every((chunk) => !chunk.text.includes('ada.private@example.com')));
+  assert.ok(relevant.every((chunk) => !chunk.text.includes('555-1234')));
+});

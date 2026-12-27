@@ -2,6 +2,31 @@
 
 Record significant decisions here, newest first. Each entry should say what was decided, why, and what it affects.
 
+### AI provider failures are reported without blocking deterministic autofill
+- Decided: classify common Gemini key, permission, quota, network, timeout, server, and empty-response errors into short recovery guidance, show a report-level alert, and leave unanswered fields for review while other fills continue.
+- Why: raw provider errors are difficult to act on, but hiding failures makes users think autofill completed when AI could not help.
+- Affects: `src/background/gemini-client.js`, `src/content/dom-fill.js`, `src/core/autofill-report.js`, `src/panel/render.js`.
+
+### Dropdown options stay bounded and prefer candidate-supported choices
+- Decided: inspect the full available option list locally, rank options against relevant candidate evidence, and pass at most 40 choices to the AI. If no relevant evidence matches, preserve the original option order; do not infer an answer from the shortlist alone. Custom-option discovery also crosses open shadow roots, and commitment checks poll for a bounded 1.2 seconds.
+- Why: fixed early-list truncation can hide valid country or education choices, while unbounded prompts increase latency and API cost. Shadow-hosted portals and delayed UI commits need explicit support without claiming success before the value is rendered.
+- Affects: `src/core/autofill-ai.js`, `src/content/dom-fill.js`, `src/content/autofill-interaction.js`, `src/content/form-scanner.js`.
+
+### Read transient dropdown choices before AI reasoning
+- Decided: when an unresolved custom dropdown has no visible choices, open it briefly, capture visible option text locally, close only if JobMeDaddy opened it, and include the captured choices in the bounded AI context. Reopen the dropdown for the eventual selection and verify the committed value.
+- Why: some application portals close menus quickly and may render options as plain buttons; waiting for AI before reading the choices loses the information needed to answer safely.
+- Affects: `src/content/autofill-interaction.js`, `src/content/dom-fill.js`, `src/core/autofill-rag.js`.
+
+### Visible option text determines whether a native option is a placeholder
+- Decided: a native option with an empty HTML `value` is still a valid selection when it has meaningful visible text. Selection and verification use its actual option index when needed; blank and placeholder text remain excluded.
+- Why: some application forms use empty values for real preselected or selectable options, so treating value emptiness alone as a placeholder falsely marks valid answers incomplete.
+- Affects: `src/core/options.js`, `src/content/field-dom.js`, `src/content/autofill-interaction.js`, `src/content/dom-fill.js`.
+
+### The initial Apply checklist reflects existing form state
+- Decided: prefilled controls and chat answers appear complete before autofill starts; unanswered fields the engine deliberately excludes appear as skipped with a reason; other fields remain pending. Pending rows animate only while autofill is running.
+- Why: the Apply tab should report the real current form state, and an idle spinner falsely implies work is happening.
+- Affects: `src/content/field-dom.js`, `src/content/dom-fill.js`, `src/panel/panel.js`, `src/panel/render.js`.
+
 ### v1.0.0 ships only the Chrome extension; web app and sync removed
 - Decided: the Next.js web app (`web/`), Supabase migrations (`supabase/`), sync and link code, and `docs/phase-2.md` are removed. The product is the Chrome extension only. Users install it from a release zip built by `npm run release` (`scripts/package.mjs`) and attached to the GitHub release.
 - Why: user instruction "We only needs extension, no need of the webapp" and "We are only shipping chrome extension, user will download the release zip from github."
@@ -44,9 +69,14 @@ Record significant decisions here, newest first. Each entry should say what was 
 - Affects: T-041 to T-043 continue to use real DOM verification and keep Submit entirely under the user's control.
 
 ### Low-cost autofill RAG uses local retrieval plus Gemini Flash
-- Decided: unresolved non-sensitive fields use a dependency-free BM25-style local retriever over resume, job, confirmed learned answers and nearby DOM context. It sends at most six bounded chunks to the user's Gemini key, uses 256 output tokens and Gemini 2.5 Flash, and never sends a complete page or a sensitive field.
+- Decided: unresolved non-sensitive fields use a dependency-free BM25-style local retriever over resume, job, confirmed learned answers and nearby DOM context. Gemini receives only a value-redacted field snapshot and evidence relevant to that question, never full page HTML or a sensitive field. Chrome's local model is tried first; the Gemini batch output limit scales up to 1024 tokens. Answers are cached for 90 days only after the page verifies them, with cache keys tied to profile and job context.
 - Why: this keeps API cost low, avoids embeddings and vector databases, and preserves local-first privacy.
 - Affects: `src/core/autofill-rag.js`, `src/core/autofill-ai.js`, `src/content/dom-fill.js`, `src/content/field-dom.js`, `src/background/gemini-client.js`.
+
+### Generic HTTPS host access supports unfamiliar application sites
+- Decided: request `https://*/*` host access so the existing content script and background injection can scan and fill application forms on unlisted ATS domains. Chrome will display its all-websites access warning; page data remains local unless optional AI is used for unresolved, non-sensitive fields.
+- Why: `scripting.executeScript` fails with a host-permission error on unlisted career sites such as Dell.
+- Affects: `extension/manifest.json`, `README.md`.
 
 ### Learned fields are written through the background
 - Decided: content-script and iframe learned-answer mutations route to the service worker, which owns one read-modify-write queue. This prevents cross-frame stale writes and avoids direct storage assumptions in third-party iframes.
@@ -73,9 +103,9 @@ Record significant decisions here, newest first. Each entry should say what was 
 - Decided: Workday is not supported in v1.0.0. Support is tracked as T-028 in NEXT.md.
 - Affects: `src/adapters/sites.js`.
 
-### Gemini is optional BYOK, used only for outreach drafts
-- Decided: the user's own Gemini key is stored in `chrome.storage.local` and is used only for cold-email and LinkedIn query generation. Without a key, outreach uses a built-in template (`src/background/gemini-client.js`, `src/options/options.js:236`).
-- Why: the README privacy section says the only outside request is to Gemini, and only with the user's own key.
+### Gemini is optional BYOK for autofill and outreach
+- Decided: the user's own Gemini key is stored in `chrome.storage.local` and is used for cold-email and LinkedIn query generation, plus unresolved non-sensitive autofill questions. Without a key, autofill leaves unresolved fields for review and outreach uses a built-in template (`src/background/gemini-client.js`, `src/options/options.js:236`).
+- Why: optional BYOK supports AI autofill without making users supply the entire page or candidate profile to a service by default.
 - Affects: `src/background/gemini-client.js`, `src/options/options.js`, `extension/manifest.json`.
 
 ### Outreach opens Gmail drafts and never sends

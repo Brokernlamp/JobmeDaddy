@@ -475,6 +475,28 @@ export const PANEL_HTML = `
         <div id="score" hidden></div>
       </div>
 
+      <div class="card" id="naukri-card" hidden>
+        <h2>Naukri filters</h2>
+        <div class="filter-row">
+          <label>Jobs posted
+            <select class="select" id="naukri-job-age">
+              <option value="">Any time</option>
+              <option value="1">Last 1 day</option>
+              <option value="3">Last 3 days</option>
+              <option value="7">Last 7 days</option>
+              <option value="15">Last 15 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-row">
+          <label>Years of experience
+            <select class="select" id="naukri-experience"></select>
+          </label>
+        </div>
+        <p class="muted" style="margin:8px 0 0;font-size:12px;">Picking a value reloads the Naukri results with that filter.</p>
+      </div>
+
       <div class="card" id="listings-card" hidden>
         <h2>Job search results</h2>
         <button class="primary secondary" type="button" id="rank">Sort by match</button>
@@ -599,6 +621,7 @@ export const PANEL_HTML = `
     <p id="error" class="error" role="alert" hidden></p>
     <p id="autofill-hint" class="hint muted" hidden>Add your resume first. Autofill needs it.</p>
     <button class="primary" type="button" id="autofill" disabled>Autofill this application</button>
+    <button class="primary secondary" type="button" id="screen-autofill" disabled>AI screen autofill</button>
   </footer>
 </aside>
 `;

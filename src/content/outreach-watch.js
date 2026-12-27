@@ -32,15 +32,39 @@ export function expandCollapsedPosts(doc) {
   return clicked;
 }
 
+function clickLoadMoreResults(doc) {
+  const buttons = doc.querySelectorAll(
+    'button.scaffold-finite-scroll__load-button, button[aria-label*="more results" i], button[aria-label*="load more" i]',
+  );
+  let clicked = 0;
+  for (const btn of buttons) {
+    if (btn.closest('jobmedaddy-panel') || btn.disabled) continue;
+    btn.click();
+    clicked++;
+  }
+  return clicked;
+}
+
 export async function scrollAndCollectContacts(doc, win, profile = null) {
   expandCollapsedPosts(doc);
-  for (let step = 0; step < 4; step++) {
-    win.scrollBy({ top: Math.round(win.innerHeight * 0.85), behavior: 'smooth' });
-    await new Promise((r) => setTimeout(r, 550));
+  let lastHeight = doc.documentElement?.scrollHeight || 0;
+  let stagnantSteps = 0;
+  for (let step = 0; step < 12; step++) {
+    clickLoadMoreResults(doc);
+    win.scrollTo({ top: doc.documentElement?.scrollHeight || win.innerHeight * (step + 1), behavior: 'auto' });
+    await new Promise((r) => setTimeout(r, 650));
     expandCollapsedPosts(doc);
+    const nextHeight = doc.documentElement?.scrollHeight || 0;
+    if (nextHeight <= lastHeight) {
+      stagnantSteps++;
+      if (stagnantSteps >= 2) break;
+    } else {
+      stagnantSteps = 0;
+      lastHeight = nextHeight;
+    }
   }
-  win.scrollTo({ top: 0, behavior: 'smooth' });
-  await new Promise((r) => setTimeout(r, 250));
+  win.scrollTo({ top: 0, behavior: 'auto' });
+  await new Promise((r) => setTimeout(r, 200));
   return collectPageContacts(doc, profile);
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { experienceYears, rankOrder, scoreCard } from '../src/core/listing-rank.js';
+import { experienceCheck, experienceRange, experienceYears, rankOrder, scoreCard } from '../src/core/listing-rank.js';
 import { outermostListingNodes } from '../src/adapters/listings.js';
 
 const profile = (skills) => ({
@@ -36,6 +36,21 @@ test('nested listing matches keep only the outermost card node', () => {
   const outer = { contains: (node) => node === inner };
   assert.deepEqual(outermostListingNodes([inner, outer]), [outer]);
   assert.deepEqual(outermostListingNodes([outer, inner, outer]), [outer]);
+});
+
+test('experienceCheck marks a card red when the user is outside the required range', () => {
+  const me = { ...profile([]), yearsOfExperience: 2 };
+  assert.deepEqual(experienceRange('3-5 Yrs'), { min: 3, max: 5 });
+  assert.deepEqual(experienceRange('10+ Yrs'), { min: 10, max: null });
+  assert.equal(experienceCheck(me, { experience: '3-5 Yrs' }), 'mismatch');
+  assert.equal(experienceCheck({ ...me, yearsOfExperience: 4 }, { experience: '3-5 Yrs' }), 'match');
+  assert.equal(experienceCheck({ ...me, yearsOfExperience: 5 }, { experience: '3-5 Yrs' }), 'match');
+  assert.equal(experienceCheck({ ...me, yearsOfExperience: 12 }, { experience: '10+ Yrs' }), 'match');
+});
+
+test('experienceCheck returns null when the years or the required range are unknown', () => {
+  assert.equal(experienceCheck(profile([]), { experience: '3-5 Yrs' }), null);
+  assert.equal(experienceCheck({ ...profile([]), yearsOfExperience: 4 }, { experience: '', snippet: 'Remote role' }), null);
 });
 
 test('a card whose tags match the resume gets a score, and a card with unrelated tags does not', () => {

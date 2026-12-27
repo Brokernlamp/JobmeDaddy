@@ -5,6 +5,7 @@ import { isFilterActive } from '../core/listing-filter.js';
 import { createPanel } from '../panel/panel.js';
 import { startApplyWatch } from './apply-watch.js';
 import { autofillDocument, scanAutofillTodo } from './dom-fill.js';
+import { runScreenAutofill } from './screen-autofill.js';
 import { startLearning } from './learn.js';
 import { startMemoryDrop } from './memory-drop.js';
 import { startNaukriWatch } from './naukri-watch.js';
@@ -127,6 +128,8 @@ if (!globalThis.__jobMeDaddy) {
   globalThis.__jobMeDaddy = {
     scrape: () => scrapeJob(globalThis.location, document),
     autofill: (profile, resumeFile, job, learned) => autofillDocument(document, { profile, resumeFile, job, learned }),
+    // Screen autofill runs only in the top frame. Iframes return null, so the service worker gets one report.
+    screenAutofill: (job) => (window.top === window ? runScreenAutofill(document, job) : null),
     scanAutofillTodo: () => scanAutofillTodo(document),
     badgeListings: (profile, appliedUrls) => badgePage(globalThis.location, document, profile, appliedUrls),
     getPageContacts: (profile) => collectPageContacts(document, profile),

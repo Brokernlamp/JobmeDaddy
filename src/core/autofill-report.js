@@ -12,6 +12,7 @@ export function createAutofillReport() {
     chatReview: [],
     review: [],
     todo: [],
+    aiErrors: [],
     aiUsed: false,
     aiCount: 0,
   };
@@ -79,6 +80,7 @@ export function mergeAutofillReports(reports) {
     merged.aiCount += Number(report?.aiCount || 0);
   }
   merged.learnedIds = [...new Set(merged.learnedIds)];
+  merged.aiErrors = [...new Set(merged.aiErrors)];
   const seen = new Set();
   merged.todo = merged.todo.filter((item) => {
     const key = `${item.label}|${item.type}`;

@@ -41,3 +41,20 @@ test('option matching tolerates null and malformed live-DOM items', () => {
   assert.equal(matchOption([null, 42, 'India'], 'India'), 2);
   assert.equal(isPlaceholderOption(null), true);
 });
+
+test('matchOptionWithConfidence scores fuzzy matches and rejects low-confidence ones', async () => {
+  const { matchOptionWithConfidence } = await import('../src/core/options.js');
+  const options = [
+    { text: 'Bachelor of Science' },
+    { text: 'Master of Science' },
+    { text: 'Doctor of Philosophy' },
+  ];
+  const fuzzy = matchOptionWithConfidence(options, 'Bachelor Science');
+  assert.equal(fuzzy.index, 0);
+  assert.ok(fuzzy.score >= 0.75);
+  assert.ok(fuzzy.confidence === 'high' || fuzzy.confidence === 'medium');
+
+  const low = matchOptionWithConfidence(options, 'Completely Unrelated Value');
+  assert.equal(low.index, -1);
+  assert.ok(low.confidence === 'low' || low.confidence === 'none');
+});

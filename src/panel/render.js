@@ -162,17 +162,24 @@ export function renderAutofillTodo(items = [], busy = false) {
   for (const item of items) {
     const row = el('li', '', `todo-item todo-${item.status || 'pending'}`);
     const marker = el('span', '', 'todo-marker');
-    if (busy || item.status === 'pending' || item.status === 'filling') {
+    marker.setAttribute('role', 'img');
+    if (item.status === 'filling' || (busy && item.status === 'pending')) {
       marker.className = 'todo-spinner';
-      marker.setAttribute('aria-label', 'Working');
+      marker.setAttribute('aria-label', 'In progress');
     } else if (item.status === 'success') {
       marker.textContent = '✓';
+      marker.setAttribute('aria-label', 'Complete');
     } else if (item.status === 'failed') {
       marker.textContent = '×';
+      marker.setAttribute('aria-label', 'Failed');
     } else if (item.status === 'needs_review') {
       marker.textContent = '!';
+      marker.setAttribute('aria-label', 'Needs your review');
     } else if (item.status === 'skipped') {
       marker.textContent = '–';
+      marker.setAttribute('aria-label', 'Not filled automatically');
+    } else {
+      marker.setAttribute('aria-label', 'Not started');
     }
     const text = el('div', '', 'todo-text');
     text.append(el('span', item.label));
@@ -185,6 +192,15 @@ export function renderAutofillTodo(items = [], busy = false) {
 
 export function reportNodes(report) {
   const todoNodes = renderAutofillTodo(Array.isArray(report?.todo) ? report.todo : [], report?.busy === true);
+  const aiErrorNodes = [...new Set(Array.isArray(report?.aiErrors) ? report.aiErrors.filter(Boolean) : [])].map((message) => {
+    const alert = el(
+      'p',
+      `AI autofill issue: ${message} Fields without a verified answer were left for your review; other fields may still have been filled.`,
+      'error',
+    );
+    alert.setAttribute('role', 'alert');
+    return alert;
+  });
   const filledCount = report.success?.length ?? ((report.filled || []).length + (report.chatFilled || []).length);
   const failedCount = report.failed?.length ?? 0;
   const reviewCount = report.needsReview?.length ?? (((report.review || []).length + (report.chatReview || []).length));
@@ -211,6 +227,7 @@ export function reportNodes(report) {
   const needsReviewDetails = (report.needsReview || []).map((item) => `${item.label}: ${item.reason}`);
   return [
     ...todoNodes,
+    ...aiErrorNodes,
     counts,
     reportSection('Filled', filled, true),
     reportSection('Failed', failedDetails, failedDetails.length > 0),

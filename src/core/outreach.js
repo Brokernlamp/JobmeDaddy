@@ -42,26 +42,67 @@ export function extractContacts(text) {
   };
 }
 
-// A generic introduction with the resume attached. It never uses page titles or job details,
+// Words that describe the search itself, not the job role, so they are dropped from the subject.
+const SUBJECT_STOP_WORDS = new Set([
+  'hiring', 'hire', 'hires', 'email', 'mail', 'phone', 'contact', 'whatsapp', 'number', 'call',
+  'resume', 'cv', 'apply', 'applying', 'application', 'job', 'jobs', 'opening', 'openings',
+  'vacancy', 'vacancies', 'looking', 'need', 'needed', 'wanted', 'required', 'position', 'positions',
+  'for', 'a', 'an', 'the', 'and', 'or', 'in', 'at', 'with', 'to', 'of', 'send', 'share',
+]);
+
+export function buildOutreachSubject(keywords = '') {
+  const role = String(keywords || '')
+    .split(/[\s,|/]+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}+#.-]/gu, ''))
+    .filter((word) => word && !SUBJECT_STOP_WORDS.has(word.toLowerCase()))
+    .join(' ');
+  return role ? `Applying for ${role}` : 'Applying for job opportunities';
+}
+
+// A generic introduction. It never uses page titles or job details,
 // so text such as "Search | LinkedIn" cannot leak into the email.
-export function buildOutreachDraft({ profile } = {}) {
+// The resume line only claims an attachment when hasResume is true.
+export function buildOutreachDraft({ profile, keywords = '', hasResume = false } = {}) {
   const name = profile?.contact?.fullName || '';
   const years = profile?.yearsOfExperience ? ` I have ${profile.yearsOfExperience}+ years of experience.` : '';
 
-  const subject = name ? `Introduction - ${name}` : 'Introduction and resume';
+  const subject = buildOutreachSubject(keywords);
+  const resumeLine = hasResume
+    ? 'I have attached my resume for your review. I would be glad to connect if there is a suitable role.'
+    : 'My resume is available on request. I would be glad to connect if there is a suitable role.';
 
   const lines = [
     'Hi,',
     '',
     `I hope you are doing well. I am ${name || 'a job seeker'} and I am looking for new opportunities.${years}`,
     '',
-    'I have attached my resume for your review. I would be glad to connect if there is a suitable role.',
+    resumeLine,
     '',
     'Best regards,',
     name || 'Applicant',
   ];
 
   return { subject, body: lines.join('\n') };
+}
+
+export function normalizeOutreachRole(roleTitle) {
+  return String(roleTitle || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function hasSentOutreachForRole(logs = [], { recipient, roleTitle, channel = 'email' } = {}) {
+  const targetRecipient = String(recipient || '').trim().toLowerCase();
+  if (!targetRecipient) return false;
+  const targetRole = normalizeOutreachRole(roleTitle);
+  const targetChannel = String(channel || 'email').toLowerCase();
+  return (Array.isArray(logs) ? logs : []).some((entry) => {
+    if (!entry) return false;
+    if (String(entry.channel || 'email').toLowerCase() !== targetChannel) return false;
+    if (String(entry.recipient || '').trim().toLowerCase() !== targetRecipient) return false;
+    return normalizeOutreachRole(entry.roleTitle) === targetRole;
+  });
 }
 
 export function buildGmailComposeUrl({ to, subject, body }) {

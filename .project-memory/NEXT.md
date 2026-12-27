@@ -309,3 +309,51 @@ Task format (this comment is ignored by the parser):
 - Depends on: T-041
 - Files: src/content/dom-fill.js, src/content/form-scanner.js, src/core/autofill-report.js, src/panel/panel.js, test/
 - Acceptance: the autofill engine detects Next, Continue, Save and Continue, Proceed and similar navigation buttons, fills new fields after each page transition, never clicks Submit/Apply/Finish, stops after 6 pages or when no new page/fields appear, and new fields update the Apply checklist and completion rate.
+
+### T-047: Fix generic-site AI autofill access and verification
+- Status: done
+- Priority: P0
+- Origin: confirmed
+- Depends on: T-041
+- Files: extension/manifest.json, src/content/dom-fill.js, src/content/field-dom.js, src/content/form-scanner.js, src/core/autofill-ai.js, src/core/autofill-rag.js, src/background/gemini-client.js, src/background/service-worker.js, test/
+- Acceptance: unlisted HTTPS forms can be accessed with a clearly documented Chrome permission warning; AI receives only value-redacted field snapshots and relevant profile evidence; answers are reported successful and cached only after control verification; AI batches flush before pagination; tests cover prompt privacy, cache context, and returned-but-not-retained values.
+
+### T-048: Make the initial Apply checklist reflect the form state
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-042
+- Files: src/content/field-dom.js, src/content/dom-fill.js, src/panel/panel.js, src/panel/render.js, test/
+- Acceptance: prefilled controls and answered chat boxes start as complete, restricted unanswered fields show as skipped with a reason, empty fields remain pending, and pending items only animate while autofill is running; tests cover initial field states.
+
+### T-049: Recognize selected native options with empty values
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-048
+- Files: src/core/options.js, src/content/field-dom.js, src/content/autofill-interaction.js, src/content/dom-fill.js, test/
+- Acceptance: meaningful selected options remain visible to the checklist and `readValue` even when their HTML value is empty; native selection, AI option context, and placeholder handling use the same visible-text rule; regression tests cover selected values and placeholder options.
+
+### T-050: Show actionable errors for AI autofill failures
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-047
+- Files: README.md, src/background/gemini-client.js, src/content/dom-fill.js, src/core/autofill-report.js, src/panel/panel.js, src/panel/render.js, test/
+- Acceptance: invalid keys, quota/rate limits, network errors, timeouts, service failures, and empty responses produce actionable messages; the Apply report presents AI errors accessibly; other deterministic autofill continues and unresolved fields remain reviewable.
+
+### T-051: Improve dropdown option discovery and verification
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-047, T-049
+- Files: src/content/form-scanner.js, src/content/autofill-interaction.js, src/content/dom-fill.js, src/core/autofill-ai.js, test/autofill-ai.test.js, test/autofill-interaction.test.js
+- Acceptance: long option lists include candidate-evidence-matched choices within a bounded AI prompt; custom dropdown options inside open shadow roots are found; delayed selections are verified with a bounded wait; plain buttons are not treated as dropdowns; focused tests, the full suite, and the extension build pass.
+
+### T-052: Capture transient custom dropdown options for AI
+- Status: done
+- Priority: P1
+- Origin: confirmed
+- Depends on: T-051
+- Files: src/content/autofill-interaction.js, src/content/form-scanner.js, src/content/dom-fill.js, src/core/autofill-rag.js, test/autofill-interaction.test.js, test/autofill-ai.test.js, README.md
+- Acceptance: unresolved custom dropdowns are briefly opened only when needed, their visible options are captured before an auto-closing popup disappears, captured choices are included in the bounded AI context, and later selection reopens and verifies the chosen option. Focused tests, full tests and build pass.

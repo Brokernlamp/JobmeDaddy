@@ -20,19 +20,22 @@ export function buildAutofillCorpus({ profile, job, field, learned = [] }) {
   const chunks = [];
   const contact = profile?.contact || {};
 
-  addChunk(chunks, 'candidate.contact', [
-    contact.fullName && `Full name: ${contact.fullName}`,
-    contact.email && `Email: ${contact.email}`,
-    contact.phone && `Phone: ${contact.phone}`,
-    contact.location && `Location: ${contact.location}`,
-    contact.linkedin && `LinkedIn: ${contact.linkedin}`,
-    contact.github && `GitHub: ${contact.github}`,
-    contact.website && `Website: ${contact.website}`,
-  ].filter(Boolean).join('\n'));
+  for (const [key, label] of [
+    ['fullName', 'Full name'],
+    ['email', 'Email'],
+    ['phone', 'Phone'],
+    ['location', 'Location'],
+    ['linkedin', 'LinkedIn'],
+    ['github', 'GitHub'],
+    ['website', 'Website'],
+  ]) {
+    addChunk(chunks, `candidate.contact.${key}`, contact[key] && `${label}: ${contact[key]}`);
+  }
   addChunk(chunks, 'candidate.summary', profile?.summary);
 
   for (const entry of Array.isArray(profile?.experience) ? profile.experience : []) {
     addChunk(chunks, 'candidate.experience', [
+      'Experience responsibilities:',
       entry.title && `Title: ${entry.title}`,
       entry.company && `Company: ${entry.company}`,
       entry.startDate && `Start: ${entry.startDate}`,
@@ -51,10 +54,10 @@ export function buildAutofillCorpus({ profile, job, field, learned = [] }) {
     ].filter(Boolean).join('\n'));
   }
 
-  addChunk(chunks, 'candidate.skills', Array.isArray(profile?.skills) ? profile.skills.join(', ') : '');
-  addChunk(chunks, 'candidate.detected_skills', Array.isArray(profile?.detectedSkills) ? profile.detectedSkills.join(', ') : '');
-  addChunk(chunks, 'candidate.certifications', Array.isArray(profile?.certifications) ? profile.certifications.join('\n') : '');
-  addChunk(chunks, 'candidate.projects', Array.isArray(profile?.projects) ? profile.projects.join('\n') : '');
+  addChunk(chunks, 'candidate.skills', Array.isArray(profile?.skills) ? `Skills: ${profile.skills.join(', ')}` : '');
+  addChunk(chunks, 'candidate.detected_skills', Array.isArray(profile?.detectedSkills) ? `Detected skills: ${profile.detectedSkills.join(', ')}` : '');
+  addChunk(chunks, 'candidate.certifications', Array.isArray(profile?.certifications) ? `Certifications: ${profile.certifications.join('\n')}` : '');
+  addChunk(chunks, 'candidate.projects', Array.isArray(profile?.projects) ? `Projects: ${profile.projects.join('\n')}` : '');
 
   addChunk(chunks, 'job', [
     job?.title && `Job title: ${job.title}`,
@@ -128,7 +131,7 @@ export function retrieveRelevantContext(input, { limit = 6, maxChars = 3600 } = 
   const selected = [];
   let chars = 0;
   for (const chunk of ranked) {
-    if (chunk.score <= 0 && selected.length >= 2) continue;
+    if (chunk.score <= 0) continue;
     if (chars + chunk.text.length > maxChars) continue;
     selected.push({ source: chunk.source, text: chunk.text, score: Number(chunk.score.toFixed(3)) });
     chars += chunk.text.length;

@@ -244,7 +244,7 @@ function makePill(doc, label, colors) {
   return pill;
 }
 
-function renderCardBadge(node, { skillsScore = null, relevancyScore = null, applied = false }) {
+function renderCardBadge(node, { skillsScore = null, experience = null, applied = false }) {
   const doc = node.ownerDocument;
   let bar = node.querySelector(':scope > [data-jmd-badge-bar="true"]');
   if (!bar) {
@@ -259,12 +259,13 @@ function renderCardBadge(node, { skillsScore = null, relevancyScore = null, appl
     skillsScore !== null ? `Skills: ${skillsScore}%` : 'Skills: —',
     badgeColors(skillsScore, false),
   );
-  const relPill = makePill(
-    doc,
-    relevancyScore !== null ? `Exp & Rel: ${relevancyScore}%` : 'Exp & Rel: —',
-    badgeColors(relevancyScore, false),
-  );
-  const children = [skillsPill, relPill];
+  const experiencePill =
+    experience === 'match'
+      ? makePill(doc, '✓ Experience', badgeColors(80, false))
+      : experience === 'mismatch'
+        ? makePill(doc, '✕ Experience', badgeColors(0, false))
+        : makePill(doc, 'Experience —', badgeColors(null, false));
+  const children = [skillsPill, experiencePill];
   if (applied) {
     children.push(makePill(doc, 'Applied', badgeColors(null, true)));
   }
@@ -272,7 +273,7 @@ function renderCardBadge(node, { skillsScore = null, relevancyScore = null, appl
 }
 
 /**
- * Scores and injects 2 match pills (`Skills` and `Exp & Rel`) directly on top of every job card.
+ * Scores and injects 2 match pills (`Skills` and `Experience`, shown as ✓ or ✕) directly on top of every job card.
  */
 export function badgePage(location, doc, profile, appliedUrls = []) {
   const found = findResults(location, doc);
@@ -286,7 +287,7 @@ export function badgePage(location, doc, profile, appliedUrls = []) {
     const isApplied = applied.has(normalizeUrl(card.url));
     renderCardBadge(node, {
       skillsScore: result?.skillsScore ?? null,
-      relevancyScore: result?.relevancyScore ?? null,
+      experience: result?.experience ?? null,
       applied: isApplied,
     });
     count++;
@@ -310,7 +311,7 @@ export function rankPage(location, doc, profile, { sort = false, filter = {} }) 
     if (profile) {
       renderCardBadge(node, {
         skillsScore: score?.skillsScore ?? null,
-        relevancyScore: score?.relevancyScore ?? null,
+        experience: score?.experience ?? null,
         applied: appliedSet.has(normalizeUrl(card.url)),
       });
     }

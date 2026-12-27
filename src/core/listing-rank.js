@@ -15,6 +15,30 @@ export function experienceYears(text) {
   return numbers.length ? Math.max(...numbers) : null;
 }
 
+/**
+ * Required experience range from card text: "3-5 Yrs" → {min: 3, max: 5}, "10+ Yrs" → {min: 10, max: null}.
+ * A single figure such as "5 Yrs" is read as a minimum. Returns null when the text has no years.
+ */
+export function experienceRange(text) {
+  const match = String(text || '').match(/(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?(\+)?\s*(?:years?|yrs?)\b/i);
+  if (!match) return null;
+  const min = Number(match[1]);
+  if (match[2]) return { min, max: Number(match[2]) };
+  return { min, max: null };
+}
+
+/**
+ * Whether the user's years fall inside the card's required range.
+ * @returns {'match' | 'mismatch' | null} null when either the card or the resume has no years to compare.
+ */
+export function experienceCheck(profile, card) {
+  const years = profile?.yearsOfExperience;
+  const range = experienceRange(card.experience || card.snippet);
+  if (years == null || !range) return null;
+  const inRange = years >= range.min && (range.max === null || years <= range.max);
+  return inRange ? 'match' : 'mismatch';
+}
+
 /** Converts a card read from a results page into the job shape that scoreMatch expects. */
 export function cardToJob(card) {
   const snippetText = card.snippet || '';
@@ -51,12 +75,13 @@ export function scoreCard(profile, card) {
   const result = scoreMatch(profile, cardToJob(card));
   const skillsScore = result.breakdown.skills.score;
   const relevancyScore = combineRelevancy(result.breakdown.experience.score, result.breakdown.title.score);
+  const experience = experienceCheck(profile, card);
 
   if (skillsScore === null) {
     return {
       score: null,
       skillsScore: null,
-      relevancyScore,
+      experience,
       roleScore: relevancyScore,
       label: 'Role match',
       matched: [],
@@ -66,7 +91,7 @@ export function scoreCard(profile, card) {
   return {
     score: result.score,
     skillsScore,
-    relevancyScore,
+    experience,
     roleScore: result.score,
     label: result.label,
     matched: result.breakdown.skills.matched,

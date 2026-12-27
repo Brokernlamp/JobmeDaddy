@@ -27,7 +27,11 @@ You need Google Chrome (or another Chromium browser such as Edge or Brave).
 1. Right-click the JobMeDaddy icon and choose **Options**.
 2. Choose your PDF or DOCX resume, then click **Read resume**.
 3. Check every field and fix anything wrong. Click **Save**.
-4. (Optional) Paste your own Gemini API key under **AI Outreach** and click **Save Gemini Key**. The key is stored only in your browser. It is used to suggest LinkedIn search terms. Without a key, the search still works with a basic query, and outreach emails use a short built-in template.
+4. (Optional) Add your Gemini API key in the Apply tab with **Set API key**, or in Options under **AI Autofill & Outreach**. The key is stored only in your browser. It is used for unresolved, non-sensitive autofill questions and LinkedIn outreach.
+
+If Gemini cannot help, the Apply report explains common issues such as an invalid key, usage limit, network problem, or timeout. Other fields can still be filled; unanswered fields stay available for your review.
+
+For AI-assisted dropdowns with many choices, JobMeDaddy keeps the prompt small and prioritizes choices supported by your saved profile. Fields it cannot answer confidently stay available for review.
 
 ## How to use it
 
@@ -37,7 +41,13 @@ You need Google Chrome (or another Chromium browser such as Edge or Brave).
 4. Read the report. Fix the fields listed under **Needs your input**.
 5. Press **Submit** yourself. The extension never submits.
 
+**AI screen autofill** (the **AI screen autofill** button, needs a Gemini key): JobMeDaddy captures the visible tab, sends the screenshot to Gemini, and gets back the fields to fill and where they are on screen. It then fills those controls with the same safety checks as normal autofill. It never overwrites a field that already has a value, never uploads files, never follows links, and never clicks submit-like buttons. Keep the job tab in front while it runs, because Chrome captures only the tab in front. If Chrome blocks the screenshot, set JobMeDaddy's **Site access** to **On all sites** in `chrome://extensions`, or click the JobMeDaddy icon on that tab first. Limits: it sees only the visible part of the page, so it scrolls in up to 6 steps; forms inside iframes can be seen but not filled; labels are approximate, so check the report.
+
+For an unresolved custom dropdown, JobMeDaddy briefly opens it to read the available choices, then uses profile-supported evidence to choose and verify a matching option. If it cannot find or verify a safe match, the field stays in the report for you to review.
+
 To replace your resume, click **Re-upload resume** in the panel. It opens Options.
+
+**Job search results.** On a results page each job card shows a **Skills** match percentage and an **Experience** check. A green **✓ Experience** means your years fall inside the range on the card (for example "3-5 Yrs" means 3 to 5 years, and "10+ Yrs" means 10 or more). A red **✕ Experience** means they do not. A grey **Experience —** means the card or your resume has no years to compare. On Naukri, the **Naukri filters** card in the panel sets the **Jobs posted** filter (last 1, 3, 7, 15, or 30 days) and the **Years of experience** filter (0 to 30, or any). Picking a value reloads the results with `jobAge` or `experience` in the page address. Other Naukri search filters are not in the panel yet.
 
 ## Learned answers
 
@@ -55,7 +65,7 @@ An answer saved as **Introduction** also fills questions such as "Tell me about 
 
 On a LinkedIn post or search page, the panel lists people and email addresses it finds.
 
-- **Send Email** opens a Gmail draft with a short introduction and your resume attached.
+- **Send Email** opens a Gmail draft with the subject `Applying for {your search keywords}` (words such as hiring, email and phone are removed) and your resume attached. If no resume is saved, the body says it is available on request instead.
 - **Bulk Email** adds the selected addresses to one draft's To field, 50 at a time. It opens one Gmail tab per batch, not one tab per person. Recipients in a batch can see each other's addresses.
 - Check the attached resume in each Gmail tab before you send.
 
@@ -67,9 +77,11 @@ On a LinkedIn post or search page, the panel lists people and email addresses it
 
 ## Privacy
 
-Your resume, answers, and settings are stored only in this browser (`chrome.storage.local`). JobMeDaddy has no server and no account. The only outside request is to Google's Gemini API, and only when you use AI outreach with your own key.
+Your resume, answers, and settings are stored in this browser (`chrome.storage.local`). JobMeDaddy has no server and no account. Form scanning and profile matching happen locally. If a non-sensitive field cannot be filled from your profile or confirmed saved answers, the extension can send a short description of that field, its available choices, and only relevant profile and job-posting facts to Google's Gemini API using your own key. It does not send the full page HTML or the field's current value. When available, Chrome's local AI is tried first.
 
-Chrome shows a warning that JobMeDaddy can "read and change your data on all websites" when you install it. This is needed so it can notice a job application form on any site. It reads the page on your computer only. It does not send page content anywhere.
+AI-generated answers are cached in your browser for up to 90 days only after the form confirms that it accepted them. The cache is tied to the current profile and job context.
+
+Chrome shows a warning that JobMeDaddy can "read and change your data on all websites" when you install it. This broad HTTPS access is needed to support application forms on company career sites that are not on a fixed allowlist. It reads pages locally; page details are sent to Gemini only for unresolved, non-sensitive fields when you choose to use AI with your key.
 
 ## Developer setup
 

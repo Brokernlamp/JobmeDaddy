@@ -1,18 +1,39 @@
-import { describeField, isUsable } from './field-dom.js';
+import { describeField, fieldLabel, isUsable, sanitizeDomContext } from './field-dom.js';
 
 const EXCLUDED_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password', 'captcha', 'search']);
+const CONTROL_SELECTOR =
+  'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="textbox"], button[aria-haspopup="listbox"], button[aria-haspopup="menu"]';
 
-function scanTree(root) {
+export function queryAllDeep(root, selector) {
   if (!root?.querySelectorAll) return [];
-  const nodes = [
-    ...root.querySelectorAll(
-      'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="textbox"], button[aria-haspopup="listbox"], button[aria-haspopup="menu"]',
-    ),
-  ];
+  const nodes = [];
+  const seen = new Set();
+  for (const node of root.querySelectorAll(selector)) {
+    if (!seen.has(node)) {
+      seen.add(node);
+      nodes.push(node);
+    }
+  }
   for (const el of root.querySelectorAll('*')) {
-    if (el.shadowRoot) nodes.push(...scanTree(el.shadowRoot));
+    if (!el.shadowRoot) continue;
+    for (const node of queryAllDeep(el.shadowRoot, selector)) {
+      if (!seen.has(node)) {
+        seen.add(node);
+        nodes.push(node);
+      }
+    }
   }
   return nodes;
+}
+
+function scanTree(root) {
+  return queryAllDeep(root, CONTROL_SELECTOR);
+}
+
+export function isDropdownTrigger(el) {
+  const role = el.getAttribute?.('role');
+  const haspopup = String(el.getAttribute?.('aria-haspopup') || '').toLowerCase();
+  return role === 'combobox' || haspopup === 'listbox' || haspopup === 'menu';
 }
 
 export function isVisibleControl(el) {
@@ -27,20 +48,23 @@ export function describeControl(el, doc) {
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
     return describeField(el, doc);
   }
-  const labelParts = [
-    el.getAttribute?.('aria-label'),
-    el.getAttribute?.('aria-labelledby') ? el.getAttribute('aria-labelledby').split(/\s+/).map((id) => doc.getElementById(id)?.innerText).join(' ') : '',
-    el.getAttribute?.('placeholder'),
-    el.innerText,
-  ].filter(Boolean);
+  const contextRoot = el.closest?.('fieldset, li, [class*="field"], [class*="question"], [class*="form-group"]') || el.parentElement;
+  const context = sanitizeDomContext(el.innerText || contextRoot?.innerText || '', contextRoot, el);
+  const computedLabel = fieldLabel(el, doc);
+  const label = (computedLabel || el.getAttribute?.('placeholder') || context).slice(0, 300);
   return {
-    label: labelParts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+    label,
     name: el.name || el.id || '',
+    domId: el.id || '',
     type: el.getAttribute?.('role') || el.getAttribute?.('aria-haspopup') || '',
     tag: el.tagName?.toLowerCase() || 'custom',
+    role: el.getAttribute?.('role') || '',
+    placeholder: el.getAttribute?.('placeholder') || '',
+    ariaLabel: el.getAttribute?.('aria-label') || '',
+    ariaDescription: el.getAttribute?.('aria-description') || '',
     autocomplete: el.getAttribute?.('aria-autocomplete') || '',
     required: el.required || el.getAttribute?.('aria-required') === 'true',
-    context: el.innerText?.slice(0, 300) || el.closest?.('fieldset, li, [class*="field"], [class*="question"], [class*="form-group"]')?.innerText?.slice(0, 300) || '',
+    context,
   };
 }
 
@@ -53,6 +77,7 @@ export function scanApplicationControls(doc) {
     if (el.closest?.('jobmedaddy-panel')) return false;
     if (!isVisibleControl(el)) return false;
     if (el.tagName === 'OPTION' || el.tagName === 'OPTGROUP') return false;
+    if (el.getAttribute?.('role') === 'listbox') return false;
     if (el.tagName === 'INPUT') {
       const type = String(el.type || 'text').toLowerCase();
       if (EXCLUDED_TYPES.has(type) && type !== 'radio' && type !== 'checkbox') return false;
@@ -61,7 +86,7 @@ export function scanApplicationControls(doc) {
       if (/honey[-_\s]*pot|honeypot|hidden trap/i.test(trapText)) return false;
       if (el.closest?.('[role="option"]')) return false;
     }
-    if (el.tagName === 'BUTTON' && el.getAttribute('aria-haspopup') === null) return false;
+    if (el.tagName === 'BUTTON' && !isDropdownTrigger(el)) return false;
     return true;
   }).map((el) => ({
     el,
