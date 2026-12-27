@@ -78,7 +78,10 @@ export async function applyValue(el, wanted) {
     return { ok: false, reason: 'Button is not a dropdown control' };
   }
   if (isCustomDropdown) {
-    if (el.tagName !== 'BUTTON' && (el.getAttribute?.('aria-multiselectable') === 'true' || el.className?.includes('multiple'))) {
+    const isMultiCustom =
+      el.getAttribute?.('aria-multiselectable') === 'true' ||
+      (typeof el.className === 'string' && el.className.includes('multiple'));
+    if (isMultiCustom) {
       const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
       let allOk = true;
       let lastReason = '';
