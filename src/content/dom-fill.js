@@ -766,13 +766,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       jmdLog('AI_QUEUED', `${controlName(el, label)} no profile rule, waiting for AI batch`);
       setTodoStatus(report, label, 'pending');
       const aiField = await addOptionContext({ ...field });
-      aiJobs.push({
-        id: `field-${aiJobs.length + 1}`,
-        kind: 'text',
-        label,
-        el,
-        field: aiField,
-      });
+      await answerFieldNow({ id: `field-${label}`, kind: 'text', label, el, field: aiField });
       return;
     }
 
@@ -826,13 +820,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       jmdLog('AI_QUEUED', `${controlName(el, label)} profile has no ${key}, waiting for AI batch`);
       setTodoStatus(report, label, 'pending');
       const aiField = await addOptionContext({ ...field });
-      aiJobs.push({
-        id: `field-${aiJobs.length + 1}`,
-        kind: 'text',
-        label,
-        el,
-        field: aiField,
-      });
+      await answerFieldNow({ id: `field-${label}`, kind: 'text', label, el, field: aiField });
       return;
     }
     const result = await applyValue(el, value);
@@ -840,6 +828,19 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       addSuccess(report, label);
     } else {
       addFailed(report, label, result.reason);
+    }
+  }
+
+  /** Answers one AI-bound field before the loop moves on, so every field resolves in order. */
+  async function answerFieldNow(aiJob) {
+    jmdLog('AI_FIELD', `"${aiJob.label}" answered before the next field`);
+    try {
+      await requestAiAnswers(profile, job, [aiJob], report, learned);
+    } catch (error) {
+      console.warn('JobMeDaddy: AI autofill could not process a field.', error);
+      const reason = 'AI could not process this field. Retry or complete it manually.';
+      if (!report.aiErrors.includes(reason)) report.aiErrors.push(reason);
+      addNeedsReview(report, aiJob.label, reason);
     }
   }
 

@@ -71,6 +71,7 @@ export function setWizardPage(page) {
 }
 
 const BACK_BUTTON_RE = /^(back|previous|go back)\b/i;
+const MAX_JUMP_BACK_CLICKS = 6;
 
 function findBackButton() {
   const candidates = [...document.querySelectorAll('button, a, [role="button"], input[type="button"]')];
@@ -87,15 +88,18 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Focuses a checklist label. When it lives on an earlier wizard page, clicks Back until that page is shown, then focuses it. */
 export async function jumpToLabel(label, page = 1) {
   const target = Number(page) || 1;
-  while (wizardPage > target) {
-    const back = findBackButton();
-    if (!back) break;
-    back.click();
-    wizardPage -= 1;
-    jmdLog('JUMP_BACK', `"${label}" is on page ${target}, went back to page ${wizardPage}`);
+  const findEntry = () => scanApplicationControls(document).find((item) => (item.field.label || item.field.name || item.field.tag) === label);
+  // The page counter is per frame and can be stale, so decide from what is on screen: go back only while the label is missing.
+  let entry = findEntry();
+  for (let back = 0; !entry && target > 1 && back < MAX_JUMP_BACK_CLICKS; back++) {
+    const button = findBackButton();
+    if (!button) break;
+    button.click();
+    wizardPage = Math.max(1, wizardPage - 1);
+    jmdLog('JUMP_BACK', `"${label}" is on page ${target}, clicked Back`);
     await wait(900);
+    entry = findEntry();
   }
-  const entry = scanApplicationControls(document).find((item) => (item.field.label || item.field.name || item.field.tag) === label);
   if (entry) {
     rememberControl(label, entry.el);
     entry.el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
