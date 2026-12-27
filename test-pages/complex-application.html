@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Complex application form (test page)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; }
+    .step { display: none; }
+    .step.active { display: block; }
+    .row { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], textarea { width: 100%; padding: 6px; box-sizing: border-box; }
+    .select2-selection { display: block; border: 1px solid #999; padding: 6px; min-height: 18px; cursor: pointer; background: #fff; }
+    .select2-selection__placeholder { color: #777; }
+    .chips span { display: inline-block; background: #e5e7eb; padding: 2px 8px; margin: 2px; border-radius: 10px; }
+    .entry { border: 1px dashed #bbb; padding: 10px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Apply for Senior Engineer</h1>
+  <form id="application" novalidate>
+
+    <!-- Step 1: personal details and dropdowns -->
+    <section class="step active" data-step="1">
+      <h2>Step 1 of 4: About you</h2>
+
+      <div class="row">
+        <label for="full-name">Full name</label>
+        <input type="text" id="full-name" name="fullName" required>
+      </div>
+
+      <div class="row">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required>
+      </div>
+
+      <div class="row">
+        <label id="country-label" for="country-native">Country</label>
+        <span class="select2-selection select2-selection--single" role="combobox" aria-labelledby="country-label" aria-haspopup="true" aria-expanded="false" aria-required="true" tabindex="0">
+          <span class="select2-selection__rendered" id="select2-country-container" role="textbox" aria-readonly="true" tabindex="-1">
+            <span class="select2-selection__placeholder">Select an option</span>
+          </span>
+          <span class="select2-selection__arrow" role="presentation"><b role="presentation"></b></span>
+        </span>
+        <select id="country-native" name="country" hidden>
+          <option value="">Select an option</option>
+          <option>United States</option>
+          <option>India</option>
+          <option>Canada</option>
+          <option>United Kingdom</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="start-date">Earliest start date</label>
+        <input type="text" id="start-date" name="startDate" placeholder="MM/DD/YYYY" readonly>
+      </div>
+
+      <div class="row">
+        <label for="notice">Notice period</label>
+        <select id="notice" name="noticePeriod">
+          <option value="">Select an option</option>
+          <option>Immediately</option>
+          <option>2 weeks</option>
+          <option>1 month</option>
+          <option>3 months</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Step 2: repeatable experience and education -->
+    <section class="step" data-step="2">
+      <h2>Step 2 of 4: Experience and education</h2>
+
+      <div id="experience-list"></div>
+      <button type="button" class="add-section" data-section="experience">Add</button>
+
+      <div id="education-list"></div>
+      <button type="button" class="add-section" data-section="education">Add</button>
+    </section>
+
+    <!-- Step 3: skills, multi-select chips, radios and checkboxes -->
+    <section class="step" data-step="3">
+      <h2>Step 3 of 4: Skills and questions</h2>
+
+      <div class="row">
+        <label for="skill-input">Skills (type and press Enter)</label>
+        <input type="text" id="skill-input" list="skill-options" placeholder="Type a skill">
+        <datalist id="skill-options">
+          <option>JavaScript</option>
+          <option>Python</option>
+          <option>React</option>
+          <option>SQL</option>
+        </datalist>
+        <div class="chips" id="skill-chips" aria-live="polite"></div>
+      </div>
+
+      <fieldset class="row">
+        <legend>Are you legally authorized to work in the country of this job?</legend>
+        <label><input type="radio" name="authorized" value="yes"> Yes</label>
+        <label><input type="radio" name="authorized" value="no"> No</label>
+      </fieldset>
+
+      <fieldset class="row">
+        <legend>Preferred work location (select all that apply)</legend>
+        <label><input type="checkbox" name="location" value="remote"> Remote</label>
+        <label><input type="checkbox" name="location" value="hybrid"> Hybrid</label>
+        <label><input type="checkbox" name="location" value="onsite"> On site</label>
+      </fieldset>
+
+      <div class="row">
+        <label for="cover">Why do you want this role?</label>
+        <textarea id="cover" name="coverNote" rows="4"></textarea>
+      </div>
+    </section>
+
+    <!-- Step 4: resume upload and review -->
+    <section class="step" data-step="4">
+      <h2>Step 4 of 4: Resume and review</h2>
+
+      <div class="row">
+        <label for="resume">Resume (PDF or DOCX)</label>
+        <input type="file" id="resume" name="resume" accept=".pdf,.docx">
+      </div>
+
+      <div class="row">
+        <label><input type="checkbox" name="consent" required> I confirm the information above is accurate.</label>
+      </div>
+    </section>
+
+    <div class="row">
+      <button type="button" id="back" disabled>Back</button>
+      <button type="button" id="next">Next</button>
+      <button type="submit" id="submit" hidden>Submit application</button>
+    </div>
+  </form>
+
+  <script>
+    (function () {
+      const steps = [...document.querySelectorAll('.step')];
+      let current = 0;
+
+      function show(index) {
+        steps.forEach((step, i) => step.classList.toggle('active', i === index));
+        document.getElementById('back').disabled = index === 0;
+        document.getElementById('next').hidden = index === steps.length - 1;
+        document.getElementById('submit').hidden = index !== steps.length - 1;
+      }
+
+      document.getElementById('next').addEventListener('click', () => { current = Math.min(current + 1, steps.length - 1); show(current); });
+      document.getElementById('back').addEventListener('click', () => { current = Math.max(current - 1, 0); show(current); });
+
+      // Select2-style dropdown: clicking the visible span picks a value that is copied to the hidden native select.
+      const combo = document.querySelector('.select2-selection');
+      const native = document.getElementById('country-native');
+      const rendered = document.getElementById('select2-country-container');
+      combo.addEventListener('click', () => {
+        const pick = prompt('Enter a country: ' + [...native.options].slice(1).map((o) => o.text).join(', '));
+        if (!pick) return;
+        const option = [...native.options].find((o) => o.text.toLowerCase() === pick.toLowerCase());
+        if (!option) return;
+        native.value = option.value;
+        rendered.textContent = option.text;
+      });
+
+      // Date field: a readonly text input whose value is set on click.
+      const startDate = document.getElementById('start-date');
+      startDate.addEventListener('click', () => {
+        const value = prompt('Start date (MM/DD/YYYY)');
+        if (value) startDate.value = value;
+      });
+
+      // Multi-value chips: Enter adds a skill chip.
+      const skillInput = document.getElementById('skill-input');
+      const chips = document.getElementById('skill-chips');
+      skillInput.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const value = skillInput.value.trim();
+        if (!value) return;
+        const chip = document.createElement('span');
+        chip.textContent = value;
+        chips.appendChild(chip);
+        skillInput.value = '';
+      });
+
+      // Repeatable sections: each Add click appends a new entry block.
+      function addEntry(section) {
+        const list = document.getElementById(section + '-list');
+        const index = list.children.length + 1;
+        const block = document.createElement('div');
+        block.className = 'entry';
+        const fields = section === 'experience'
+          ? [['Company', 'company'], ['Job title', 'title'], ['Start date', 'start'], ['End date', 'end']]
+          : [['School', 'school'], ['Degree', 'degree'], ['Field of study', 'field']];
+        block.innerHTML = `<h3>${section === 'experience' ? 'Experience' : 'Education'} ${index}</h3>` +
+          fields.map(([label, key]) => `<div class="row"><label>${label}</label><input type="text" name="${section}[${index}][${key}]"></div>`).join('');
+        list.appendChild(block);
+      }
+      document.querySelectorAll('.add-section').forEach((button) => {
+        button.addEventListener('click', () => addEntry(button.dataset.section));
+      });
+
+      show(0);
+    })();
+  </script>
+</body>
+</html>
