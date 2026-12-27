@@ -1,5 +1,5 @@
 import { buildAgentPlanPrompt, isSafeAgentClick, parseAgentPlan, selectAgentActions, serializeAgentObservation } from '../core/agent-loop.js';
-import { addFailed, addSuccess } from '../core/autofill-report.js';
+import { addFailed, addSuccess, setTodoStatus } from '../core/autofill-report.js';
 import { classifyField } from '../core/field-rules.js';
 import { isPlaceholderOption } from '../core/options.js';
 import { applyValue } from './dom-fill.js';
@@ -7,6 +7,7 @@ import { clickNode, inspectCustomDropdownOptions, sleep } from './autofill-inter
 import { hasValue } from './field-dom.js';
 import { jmdLog } from './debug-log.js';
 import { rememberControl } from './field-highlight.js';
+import { fillBeat } from './fill-pacer.js';
 import { isDateInput, isDropdownTrigger, scanApplicationControls } from './form-scanner.js';
 
 async function createPlanner(learned = []) {
@@ -72,13 +73,15 @@ async function optionsFor(el, state) {
 }
 
 /** Lists only empty, not-yet-exhausted, non-sensitive controls for the planner. Filled ones are never shown. */
-async function collectElements(scanned, state, { emptyOnly = false } = {}) {
+async function collectElements(scanned, state, { emptyOnly = false, isDecided = null } = {}) {
   const byId = new Map();
   const elements = [];
   for (let index = 0; index < scanned.length; index++) {
     const entry = scanned[index];
     const filled = hasValue(entry.el);
     if (emptyOnly && filled) continue;
+    // Controls the main pass already decided (filled, needs review, or skipped) are never revisited.
+    if (isDecided && isDecided(entry.el)) continue;
     if (!filled && (state.attempts.get(entry.el) || 0) >= MAX_ATTEMPTS_PER_FIELD) continue;
     if (classifyField(entry.field)?.kind === 'skip') continue;
     const id = `el-${index + 1}`;
@@ -161,10 +164,14 @@ async function completeOneByOne(doc, queue, byId, plannedElements, state, report
     }
     const label = entry.field.label || entry.field.name || entry.field.tag;
     rememberControl(label, entry.el);
+    if (report) setTodoStatus(report, label, 'filling');
+    await fillBeat();
     const ok = await applyOne(act, entry, state);
     if (ok) {
       applied += 1;
       if (report) addSuccess(report, label);
+    } else if (report) {
+      setTodoStatus(report, label, 'pending');
     }
     if (pageChanged(doc, plannedElements)) {
       jmdLog('AGENT_REPLAN', 'controls changed after this field, planner will look again');
@@ -189,7 +196,7 @@ function reportUnfilled(doc, state, report) {
  * Runs an Observe -> Plan -> Act -> Verify loop using Chrome's local LanguageModel or configured AI provider (OpenRouter/Gemini).
  * Never clicks Submit/Apply, never overwrites filled fields.
  */
-export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = [], report = null, maxSteps = 6 } = {}) {
+export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = [], report = null, maxSteps = 6, isDecided = null } = {}) {
   const planner = await createPlanner(learned);
   if (!planner) return { used: false, actionsApplied: 0 };
 
@@ -199,7 +206,7 @@ export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = []
   try {
     for (let step = 1; step <= maxSteps; step++) {
       const scanned = scanApplicationControls(doc);
-      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true });
+      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true, isDecided });
       jmdLog('AGENT_STEP', `${step}/${maxSteps} empty controls=${elements.length}`);
       if (!elements.length) break;
 
@@ -228,8 +235,8 @@ export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = []
  * Agent 2: Reviewer & Verifier.
  * Re-scans for any still-empty fields after Agent 1, fills them one at a time, and reports what is still empty.
  */
-export async function runVerifierAgent(doc, { profile = {}, job = {}, learned = [], report = null } = {}) {
-  if (!scanApplicationControls(doc).some((entry) => !hasValue(entry.el))) {
+export async function runVerifierAgent(doc, { profile = {}, job = {}, learned = [], report = null, isDecided = null } = {}) {
+  if (!scanApplicationControls(doc).some((entry) => !hasValue(entry.el) && !(isDecided && isDecided(entry.el)))) {
     return { used: false, actionsApplied: 0 };
   }
 
@@ -241,7 +248,7 @@ export async function runVerifierAgent(doc, { profile = {}, job = {}, learned = 
   try {
     for (let pass = 1; pass <= VERIFIER_PASSES; pass++) {
       const scanned = scanApplicationControls(doc);
-      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true });
+      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true, isDecided });
       jmdLog('VERIFIER_PASS', `${pass}/${VERIFIER_PASSES} empty controls=${elements.length}`);
       if (!elements.length) break;
 

@@ -8,6 +8,7 @@ import { isPlaceholderOption, matchOption } from '../core/options.js';
 import { formatIsoDate, parseAnyDate } from '../core/form-date.js';
 import { jmdLog } from './debug-log.js';
 import { clearFieldHighlights, highlightLabel, rememberControl } from './field-highlight.js';
+import { fillBeat } from './fill-pacer.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
 import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
 import { isDateInput, isDropdownTrigger, isVisibleControl, scanApplicationControls } from './form-scanner.js';
@@ -554,6 +555,9 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
       addNeedsReview(report, jobItem.label, reason);
       continue;
     }
+    // One field at a time: light only this field, give it the same beat as other fields, then write it.
+    setTodoStatus(report, jobItem.label, 'filling');
+    await fillBeat();
     try {
       if (jobItem.kind === 'choice') {
         const choices = jobItem.choiceEntries;
@@ -671,7 +675,7 @@ const OPTIONS_FIELD_HINTS = {
 
 /** Sends the checklist to the top page so the panel can update each row as its field is filled. Only labels and statuses are sent, never values. */
 function publishTodoProgress(todo) {
-  const items = (todo || []).map(({ label, type, status, reason }) => ({ label, type, status, reason }));
+  const items = (todo || []).map(({ label, type, status, reason, page }) => ({ label, type, status, reason, page: page || 1 }));
   try {
     (window.top || window).postMessage({ source: AUTOFILL_PROGRESS_SOURCE, todo: items }, '*');
   } catch {}
@@ -694,6 +698,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   publishTodoProgress(report.todo);
   const repeatIndices = new Map();
   const processed = new WeakSet();
+  const isDecided = (el) => processed.has(el);
   const queuedChoiceGroups = new WeakSet();
   const aiJobs = [];
   let aiFlushPromise = Promise.resolve();
@@ -728,6 +733,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       return;
     }
 
+    if (decision && decision.kind !== 'skip') await fillBeat();
+
     if (isLearnable(el)) {
       const hit = findLearnedValue(learned, fieldFingerprint(el));
       if (hit) {
@@ -752,6 +759,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
 
     if (!decision) {
       jmdLog('AI_QUEUED', `${controlName(el, label)} no profile rule, waiting for AI batch`);
+      setTodoStatus(report, label, 'pending');
       const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
@@ -805,6 +813,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     }
     if (!value) {
       jmdLog('AI_QUEUED', `${controlName(el, label)} profile has no ${key}, waiting for AI batch`);
+      setTodoStatus(report, label, 'pending');
       const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
@@ -828,7 +837,6 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       while (aiJobs.length) {
         const batch = aiJobs.splice(0, 20);
         jmdLog('AI_BATCH', `${batch.length} field(s): ${batch.map((jobItem) => `"${jobItem.label}"`).join(', ').slice(0, 300)}`);
-        for (const jobItem of batch) setTodoStatus(report, jobItem.label, 'filling');
         try {
           await requestAiAnswers(profile, job, batch, report, learned);
         } catch (error) {
@@ -884,11 +892,12 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   await answerChats(doc, { profile, job, report });
   await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
   await flushAiJobs();
-  await runAgenticLoop(doc, { profile, job, learned, report });
-  await runVerifierAgent(doc, { profile, job, learned, report });
+  await runAgenticLoop(doc, { profile, job, learned, report, isDecided });
+  await runVerifierAgent(doc, { profile, job, learned, report, isDecided });
 
   // Application wizards reveal a new page after Next/Continue/Save-and-Continue.
   // This stops at Submit/Apply/Finish and never advances beyond six bounded pages.
+  let currentPage = 1;
   let previousHref = doc.defaultView?.location?.href || doc.location?.href || '';
   let previousSignature = pageSignature(doc);
   for (let page = 0; page < 6; page++) {
@@ -902,15 +911,15 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const afterHref = doc.defaultView?.location?.href || doc.location?.href || '';
     const afterSignature = pageSignature(doc);
     const newEntries = entries.filter((entry) => !processed.has(entry.el));
-    if (newEntries.length === 0 && afterHref === previousHref && afterSignature === previousSignature) break;
-    if (newEntries.length === 0) break;
-
+    if (!newEntries.length) break;
+    currentPage += 1;
     initializeTodo(report, [
       ...report.todo,
       ...entries.map((entry) => ({
         label: entry.field.label || entry.field.name || entry.field.tag,
         type: todoType(entry.el),
         status: 'pending',
+        page: currentPage,
       })),
     ]);
     for (const entry of newEntries) await processControl(entry);
@@ -925,8 +934,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   await answerChats(doc, { profile, job, report });
   await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
   await flushAiJobs();
-  await runAgenticLoop(doc, { profile, job, learned, report });
-  await runVerifierAgent(doc, { profile, job, learned, report });
+  await runAgenticLoop(doc, { profile, job, learned, report, isDecided });
+  await runVerifierAgent(doc, { profile, job, learned, report, isDecided });
 
   let observer = null;
   let observerTimer = null;

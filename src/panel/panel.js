@@ -72,7 +72,94 @@ export function createPanel() {
     applicationTodo = Array.isArray(todo) ? todo : [];
     $('fill-report').replaceChildren(...reportNodes({ todo, busy }));
     $('fill-report').hidden = applicationTodo.length === 0;
+    if (autofillRunning) recordTickerTransitions(applicationTodo);
+    renderFillRing(applicationTodo);
     updateApplyCard();
+  }
+
+  // Live progress ring: one segment per field on the active page, colored by status.
+  const RING_COLORS = {
+    pending: '#E2E8F0',
+    filling: '#2563eb',
+    success: '#14B8A6',
+    needs_review: '#f97316',
+    failed: '#dc2626',
+    skipped: '#94a3b8',
+  };
+  const TICKER_TEXT = {
+    filling: (label) => `Filling "${label}"…`,
+    success: (label) => `Filled "${label}" ✓`,
+    needs_review: (label) => `"${label}" needs your review`,
+    failed: (label) => `Could not fill "${label}"`,
+    skipped: (label) => `Skipped "${label}" on purpose`,
+  };
+  const tickerLines = [];
+  const lastStatuses = new Map();
+
+  function recordTickerTransitions(todo) {
+    for (const item of todo) {
+      const previous = lastStatuses.get(item.label);
+      lastStatuses.set(item.label, item.status);
+      if (previous === item.status || !TICKER_TEXT[item.status]) continue;
+      tickerLines.push(TICKER_TEXT[item.status](item.label));
+      if (tickerLines.length > 4) tickerLines.shift();
+    }
+    const ticker = $('fill-ticker');
+    ticker.hidden = tickerLines.length === 0;
+    ticker.replaceChildren(...tickerLines.map((line) => el('li', line)));
+  }
+
+  function renderFillRing(todo = []) {
+    const ring = $('fill-ring');
+    ring.hidden = todo.length === 0;
+    if (!todo.length) {
+      ring.replaceChildren();
+      return;
+    }
+    const pageOf = (item) => Number(item.page) || 1;
+    const maxPage = Math.max(1, ...todo.map(pageOf));
+    const filling = todo.find((item) => item.status === 'filling');
+    let current = filling ? pageOf(filling) : 1;
+    if (!filling) {
+      const touched = todo.filter((item) => item.status !== 'pending');
+      if (touched.length) current = Math.max(...touched.map(pageOf));
+    }
+    const items = todo.filter((item) => pageOf(item) === current);
+    const done = items.filter((item) => item.status !== 'pending' && item.status !== 'filling').length;
+
+    // A full 360° ring. Each field gets an equal arc; a small gap separates arcs when there are several.
+    const size = 168;
+    const stroke = 12;
+    const radius = (size - stroke) / 2 - 2;
+    const circumference = 2 * Math.PI * radius;
+    const segment = circumference / items.length;
+    const gap = items.length > 1 ? 4 : 0;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('class', 'fill-ring-svg');
+    svg.setAttribute('aria-hidden', 'true');
+    items.forEach((item, index) => {
+      const circle = document.createElementNS(svgNS, 'circle');
+      circle.setAttribute('cx', String(size / 2));
+      circle.setAttribute('cy', String(size / 2));
+      circle.setAttribute('r', String(radius));
+      circle.setAttribute('class', `fill-ring-seg${item.status === 'filling' ? ' filling' : ''}`);
+      circle.setAttribute('stroke', RING_COLORS[item.status] || RING_COLORS.pending);
+      circle.setAttribute('stroke-dasharray', `${Math.max(segment - gap, 1)} ${circumference}`);
+      circle.setAttribute('stroke-dashoffset', String(-index * segment));
+      circle.setAttribute('transform', `rotate(-90 ${size / 2} ${size / 2})`);
+      svg.appendChild(circle);
+    });
+
+    const center = el('div', '', 'fill-ring-center');
+    center.append(
+      el('span', `Page ${current} / ${maxPage}`, 'fill-ring-page'),
+      el('span', `${done} / ${items.length} fields`, 'fill-ring-count'),
+    );
+    const wrap = el('div', '', 'fill-ring-wrap');
+    wrap.append(svg, center);
+    ring.replaceChildren(wrap);
   }
 
   // Frames post their checklist while autofill runs. Each row takes the new status as soon as its field is filled.
@@ -81,11 +168,12 @@ export function createPanel() {
     const next = [...applicationTodo];
     for (const item of items) {
       const index = next.findIndex((entry) => entry.label === item.label);
-      if (index >= 0) next[index] = { ...next[index], status: item.status, reason: item.reason };
+      if (index >= 0) next[index] = { ...next[index], status: item.status, reason: item.reason, page: item.page || next[index].page };
       else next.push(item);
     }
     renderApplicationTodo(next, true);
   }
+
   window.addEventListener('message', (event) => {
     const data = event.data;
     if (!autofillRunning || data?.source !== AUTOFILL_PROGRESS_SOURCE || !Array.isArray(data.todo)) return;
@@ -423,6 +511,11 @@ export function createPanel() {
         reason: keepStatus ? item.reason : '',
       };
     });
+    // Jump to Apply so the progress ring is visible while fields fill.
+    setActiveTab('apply');
+    tickerLines.length = 0;
+    lastStatuses.clear();
+    busyTodo.forEach((item) => lastStatuses.set(item.label, item.status));
     renderApplicationTodo(busyTodo, true);
     setError('');
     autofillRunning = true;
@@ -450,6 +543,8 @@ export function createPanel() {
       );
       $('fill-report').replaceChildren(...reportNodes(report));
       $('fill-report').hidden = false;
+      recordTickerTransitions(report.todo || []);
+      renderFillRing(report.todo || []);
       updateApplyCard();
       setActiveTab('apply');
       $('fill-report').scrollIntoView({ block: 'start', behavior: 'smooth' });

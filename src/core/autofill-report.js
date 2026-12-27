@@ -30,6 +30,7 @@ export function initializeTodo(report, items) {
     type: item.type || 'field',
     status: item.status || 'pending',
     reason: item.reason || '',
+    page: Number(item.page) || 1,
   }));
   return report.todo;
 }

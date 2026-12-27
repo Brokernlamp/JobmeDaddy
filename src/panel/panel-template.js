@@ -375,7 +375,19 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .todo-item.todo-failed { background: #FEF2F2; border-left: 3px solid #dc2626; padding-left: 6px; border-radius: 4px; }
 .todo-skipped .todo-marker { background: #E2E8F0; color: #475569; }
 .todo-spinner { flex: 0 0 18px; width: 18px; height: 18px; border: 2px solid #E2E8F0; border-top-color: var(--color-primary); border-radius: 50%; animation: spin 800ms linear infinite; }
-.todo-text { display: flex; flex-direction: column; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.fill-ring { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 14px; }
+.fill-ring-wrap { position: relative; width: 168px; height: 168px; }
+.fill-ring-svg { width: 168px; height: 168px; display: block; }
+.fill-ring-seg { fill: none; stroke-width: 12; transition: stroke 300ms ease; }
+.fill-ring-seg.filling { animation: ring-pulse 900ms ease-in-out infinite; }
+@keyframes ring-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.fill-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.fill-ring-page { font-size: 18px; font-weight: 800; color: var(--color-fg); }
+.fill-ring-count { font-size: 12px; color: var(--color-muted-fg); }
+.fill-ticker { width: 100%; min-height: 72px; margin: 0; padding: 8px 10px; list-style: none; border-radius: 8px; background: #F8FAFC; font-size: 12px; color: #334155; box-sizing: border-box; }
+.fill-ticker li { padding: 2px 0; }
+.fill-ticker li:last-child { font-weight: 700; color: #1E293B; }
+
 .todo-text .muted { margin: 1px 0 0; font-size: 11px; font-weight: 400; }
 
 .learned-row { padding: 10px 0; border-top: 1px solid #F1F5F9; }
@@ -623,6 +635,8 @@ export const PANEL_HTML = `
           <span id="ai-settings-status" class="muted">AI: Not configured</span>
           <button class="link" type="button" id="configure-ai">Set API key</button>
         </div>
+        <div id="fill-ring" class="fill-ring" hidden></div>
+        <ul id="fill-ticker" class="fill-ticker" aria-live="polite" hidden></ul>
         <div id="fill-report" hidden></div>
         <div id="tracker" class="tracker" hidden></div>
       </div>
