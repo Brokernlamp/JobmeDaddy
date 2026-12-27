@@ -447,7 +447,7 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
         try {
           for (const batch of groupAwareBatches(unresolved, 20)) {
             const raw = await nano.prompt(buildAutofillBatchPrompt({ profile, job, fields: batch, learned }));
-            const nanoAnswers = parseAutofillBatchAnswerWithConfidence(raw);
+            const nanoAnswers = parseAutofillBatchAnswerWithConfidence(raw, { learned });
             let batchCount = 0;
             for (const [id, entry] of Object.entries(nanoAnswers)) {
               if (!batch.some((field) => field.id === id) || !entry?.answer) continue;
@@ -658,20 +658,12 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
         aiField.options = [...el.options]
           .filter((option) => !isPlaceholderOption(option))
           .map((option) => option.text);
-      } else if (
-        el.getAttribute?.('role') === 'combobox' ||
-        el.getAttribute?.('aria-haspopup') === 'listbox' ||
-        el.getAttribute?.('aria-haspopup') === 'menu'
-      ) {
+      } else if (isDropdownTrigger(el)) {
         aiField.options = await inspectCustomDropdownOptions(el);
       }
       return aiField;
     }
 
-    if (decision?.kind === 'skip') {
-      addSkipped(report, label, decision.reason);
-      return;
-    }
     if (hasValue(el)) {
       addSuccess(report, label, 'ALREADY_FILLED');
       return;
@@ -691,6 +683,11 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
         report.learnedIds.push(hit.id);
         return;
       }
+    }
+
+    if (decision?.kind === 'skip') {
+      addSkipped(report, label, decision.reason);
+      return;
     }
 
     if (!decision) {

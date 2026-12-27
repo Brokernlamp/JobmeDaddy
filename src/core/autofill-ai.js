@@ -320,8 +320,8 @@ export function parseAutofillBatchAnswerWithConfidence(rawText, { learned = [] }
   }
 }
 
-export function parseAutofillBatchAnswer(rawText) {
-  const withConfidence = parseAutofillBatchAnswerWithConfidence(rawText);
+export function parseAutofillBatchAnswer(rawText, { learned = [] } = {}) {
+  const withConfidence = parseAutofillBatchAnswerWithConfidence(rawText, { learned });
   return Object.fromEntries(
     Object.entries(withConfidence).map(([id, entry]) => [id, entry.answer]),
   );

@@ -5,7 +5,7 @@ import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
 import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
-import { getGeminiApiKey, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
+import { getActiveAiConfig, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
 import { confirmLearned, deleteLearned, editLearned, getLearnedFields } from '../shared/learned-store.js';
 import { deleteApplication, getApplications, recordApplied, updateApplicationStatus } from '../shared/applications-store.js';
 import { appliedJobsNodes, el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
@@ -198,9 +198,12 @@ export function createPanel() {
         ? `Resume: ${profile.contact?.fullName || 'parsed'} (${Array.isArray(profile.skills) ? profile.skills.length : 0} skills)`
         : 'No resume yet. Click Re-upload resume to add one.';
       $('resume-status').className = profile ? 'status ok' : 'status warn';
-      const aiKey = await getGeminiApiKey();
-      $('ai-settings-status').textContent = aiKey ? 'Gemini AI: configured' : 'Gemini AI: not configured';
-      $('configure-ai').textContent = aiKey ? 'Change API key' : 'Set API key';
+      const aiConfig = await getActiveAiConfig();
+      const providerName = aiConfig.provider === 'openrouter' ? 'OpenRouter AI' : 'Gemini AI';
+      $('ai-settings-status').textContent = aiConfig.apiKey
+        ? `${providerName}: configured`
+        : `${providerName}: not configured`;
+      $('configure-ai').textContent = aiConfig.apiKey ? 'Change API key' : 'Set API key';
       $('autofill').disabled = !profile;
       $('screen-autofill').disabled = !profile;
       $('autofill-hint').hidden = !!profile;

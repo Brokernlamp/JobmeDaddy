@@ -33,11 +33,21 @@ function scanTree(root) {
 export function isDropdownTrigger(el) {
   const role = el.getAttribute?.('role');
   const haspopup = String(el.getAttribute?.('aria-haspopup') || '').toLowerCase();
-  return role === 'combobox' || haspopup === 'listbox' || haspopup === 'menu';
+  if (role === 'combobox' || haspopup === 'listbox' || haspopup === 'menu') return true;
+  // Many portals (AntD, MUI, Naukri) render dropdowns as <input readonly aria-expanded="..." />.
+  if (
+    el.tagName === 'INPUT' &&
+    el.readOnly &&
+    (el.getAttribute?.('aria-controls') || el.getAttribute?.('aria-expanded') !== null)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function isVisibleControl(el) {
-  if (!el || el.disabled || el.readOnly || el.closest?.('jobmedaddy-panel')) return false;
+  if (!el || el.disabled || el.closest?.('jobmedaddy-panel')) return false;
+  if (el.readOnly && !isDropdownTrigger(el)) return false;
   if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
   const style = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
   if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;

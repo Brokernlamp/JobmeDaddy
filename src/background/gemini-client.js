@@ -214,9 +214,9 @@ export async function resolveAutofillFields({ profile, job, fields = [], learned
       config,
       buildAutofillBatchPrompt({ profile, job, fields: unresolved, learned }),
       6500,
-      Math.min(1024, Math.max(256, unresolved.length * 40)),
+      Math.min(2048, Math.max(512, unresolved.length * 100)),
     );
-    const parsed = parseAutofillBatchAnswer(raw);
+    const parsed = parseAutofillBatchAnswer(raw, { learned });
     const validAnswers = {};
     for (const [id, answer] of Object.entries(parsed)) {
       if (!unresolved.some((item) => item.id === id) || !answer) continue;
