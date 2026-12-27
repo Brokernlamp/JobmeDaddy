@@ -1,4 +1,12 @@
-import { buildAgentPlanPrompt, isSafeAgentClick, parseAgentPlan, selectAgentActions, serializeAgentObservation } from '../core/agent-loop.js';
+import {
+  AGENT_PLAN_SCHEMA,
+  buildAgentPlanPrompt,
+  isSafeAgentClick,
+  parseAgentPlan,
+  resolveSelectValue,
+  selectAgentActions,
+  serializeAgentObservation,
+} from '../core/agent-loop.js';
 import { addFailed, addSuccess, setTodoStatus } from '../core/autofill-report.js';
 import { classifyField } from '../core/field-rules.js';
 import { isPlaceholderOption } from '../core/options.js';
@@ -17,13 +25,20 @@ async function createPlanner(learned = []) {
       expectedOutputs: [{ type: 'text', languages: ['en'] }],
     });
     if (availability === 'available' || availability === 'downloadable') {
-      const nano = await globalThis.LanguageModel.create({ temperature: 0.1, topK: 3 });
       return {
         plan: async ({ observation, profile, job }) => {
-          const raw = await nano.prompt(buildAgentPlanPrompt({ observation, profile, job, learned }));
-          return parseAgentPlan(raw, { learned });
+          // Each observation is self-contained, so a fresh session per call avoids stale earlier turns and prefill growth.
+          const nano = await globalThis.LanguageModel.create({ temperature: 0.1, topK: 3 });
+          try {
+            const raw = await nano.prompt(buildAgentPlanPrompt({ observation, profile, job, learned }), {
+              responseConstraint: AGENT_PLAN_SCHEMA,
+            });
+            return parseAgentPlan(raw, { learned });
+          } finally {
+            nano.destroy?.();
+          }
         },
-        close: () => nano.destroy?.(),
+        close: () => {},
       };
     }
   }
@@ -124,18 +139,17 @@ async function applyOne(act, entry, state) {
   }
   jmdLog('AGENT_FILL', `"${name}" ${act.action} value="${String(act.value || '').slice(0, 60)}" attempt=${state.attempts.get(el)}`);
   const kind = controlKind(el);
+  let value = act.value;
   if (kind === 'select' || kind === 'multi-select') {
-    const wanted = String(act.value || '').trim().toLowerCase();
-    const options = (await optionsFor(el, state)).map((o) => o.toLowerCase());
-    const matches = wanted && options.some((o) => o === wanted || o.includes(wanted) || wanted.includes(o));
-    if (!matches) {
-      const reason = 'Planner value is not one of the listed options';
-      jmdLog('AGENT_FILL_FAILED', `"${name}" ${reason}`);
-      state.failures.set(el, reason);
+    const resolved = resolveSelectValue(await optionsFor(el, state), act.value, { multiple: kind === 'multi-select' });
+    if (!resolved.ok) {
+      jmdLog('AGENT_FILL_FAILED', `"${name}" ${resolved.reason}`);
+      state.failures.set(el, resolved.reason);
       return false;
     }
+    value = resolved.value;
   }
-  const res = await applyValue(el, act.value);
+  const res = await applyValue(el, value);
   if (res?.ok) {
     state.failures.delete(el);
     return true;

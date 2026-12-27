@@ -1,9 +1,58 @@
 import { normalizeConfidence } from './autofill-ai.js';
+import { matchOptionWithConfidence } from './options.js';
 
 const UNSAFE_CLICK_RE = /\b(submit|apply|send|finish|complete|confirm|delete|remove|cancel)\b/i;
 const VALID_ACTIONS = new Set(['fill', 'select', 'click', 'scroll', 'done']);
 const FIELD_ACTIONS = new Set(['fill', 'select', 'click']);
+const ACCEPTED_SELECT_CONFIDENCE = new Set(['high', 'medium']);
 export const AGENT_MAX_ACTIONS = 3;
+
+/** JSON schema passed to the local model so it can only return the plan shape parseAgentPlan reads. */
+export const AGENT_PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    actions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['fill', 'select', 'click'] },
+          targetId: { type: 'string' },
+          memoryId: { type: 'string' },
+          value: { type: 'string' },
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+        },
+        required: ['action', 'targetId'],
+      },
+    },
+  },
+  required: ['actions'],
+};
+
+/**
+ * Maps a planned value to the exact option text(s) of a select. Each value must match a listed option
+ * with high or medium confidence, so "No" never resolves to "None" or "Not applicable".
+ * For multi-select, the value is split on commas, semicolons, or pipes, and every part must match.
+ */
+export function resolveSelectValue(options, rawValue, { multiple = false } = {}) {
+  const list = Array.isArray(options) ? options : [];
+  const parts = multiple
+    ? String(rawValue || '').split(/[,;|]+/).map((part) => part.trim()).filter(Boolean)
+    : [String(rawValue || '').trim()].filter(Boolean);
+  if (!parts.length) return { ok: false, reason: 'No value to select' };
+  if (!list.length) return { ok: false, reason: 'This control has no options' };
+
+  const canonical = [];
+  for (const part of parts) {
+    const match = matchOptionWithConfidence(list, part);
+    if (match.index < 0 || !ACCEPTED_SELECT_CONFIDENCE.has(match.confidence)) {
+      return { ok: false, reason: `"${part}" is not one of the listed options` };
+    }
+    const text = String(list[match.index]);
+    if (!canonical.includes(text)) canonical.push(text);
+  }
+  return { ok: true, value: canonical.join(', ') };
+}
 
 /**
  * Returns true only when clicking a button/control is safe (never Submit/Apply/Delete).
@@ -88,9 +137,8 @@ export function buildAgentPlanPrompt({ observation, profile = {}, job = {}, lear
 
   return [
     'You are an in-page job application agent. Work through the Elements list strictly in order, top to bottom.',
-    'Handle one element per action. Finish an element completely (correct value, or no action) before moving to the next.',
     'Return ONLY valid JSON: {"actions":[{"action":"fill|select|click","targetId":"el-1","memoryId":"M0","value":"...","confidence":"high|medium|low"}]}',
-    `Return at most ${AGENT_MAX_ACTIONS} actions, each for a different targetId, in list order. Prefer required fields. The page is re-checked after each action.`,
+    `Return at most ${AGENT_MAX_ACTIONS} actions, each for a different targetId, in list order. Skip any element you cannot answer now; it will be shown again. The page is re-checked after each action.`,
     'Rules:',
     '- Never overwrite state=FILLED controls.',
     '- The value must answer the field label only. Never copy the label, a "Label*:" prefix, a heading, or a company/job title into a value unless the label asks for it.',

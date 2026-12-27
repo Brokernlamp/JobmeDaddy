@@ -24,7 +24,11 @@ export function mapPointToViewport(point, viewport) {
 
 export function buildScreenAutofillPrompt({ profile, job, step = 1, history = [] }) {
   const context = buildAutofillCorpus({ profile, job })
-    .filter((chunk) => chunk.source.startsWith('candidate.') || chunk.source.startsWith('job'))
+    .filter((chunk) =>
+      chunk.source.startsWith('candidate.') ||
+      chunk.source.startsWith('job') ||
+      chunk.source.startsWith('resume.knowledge.'),
+    )
     .map((chunk) => chunk.text)
     .join('\n\n');
   const past = history.length

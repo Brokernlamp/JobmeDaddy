@@ -4,9 +4,23 @@ import {
   buildAgentPlanPrompt,
   isSafeAgentClick,
   parseAgentPlan,
+  resolveSelectValue,
   selectAgentActions,
   serializeAgentObservation,
 } from '../src/core/agent-loop.js';
+
+test('resolveSelectValue never maps "no" onto "None" or "Not applicable" and returns the canonical option', () => {
+  assert.deepEqual(resolveSelectValue(['None', 'Not applicable', 'No'], 'no'), { ok: true, value: 'No' });
+  assert.equal(resolveSelectValue(['None', 'Not applicable'], 'no').ok, false);
+});
+
+test('resolveSelectValue checks each part of a multi-select and rejects unlisted parts', () => {
+  assert.deepEqual(resolveSelectValue(['Python', 'SQL', 'Java'], 'python, sql', { multiple: true }), {
+    ok: true,
+    value: 'Python, SQL',
+  });
+  assert.equal(resolveSelectValue(['Python', 'SQL'], 'python, cobol', { multiple: true }).ok, false);
+});
 
 test('isSafeAgentClick blocks Submit, Apply, and Delete buttons', () => {
   assert.equal(isSafeAgentClick('Submit Application'), false);

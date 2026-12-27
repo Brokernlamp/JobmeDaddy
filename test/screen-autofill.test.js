@@ -7,6 +7,15 @@ import {
   parseScreenAutofillPlan,
 } from '../src/core/screen-autofill.js';
 
+test('screen-autofill prompt includes learned resume knowledge from the RAG corpus', () => {
+  const prompt = buildScreenAutofillPrompt({
+    profile: { knowledge: { experience: [{ company: 'Initech', title: 'Analyst', status: 'explicit', bullets: ['Ran payroll reports'] }] } },
+    job: {},
+    step: 1,
+  });
+  assert.match(prompt, /Initech/);
+});
+
 test('plan parser reads JSON wrapped in a code fence and keeps only valid actions', () => {
   const plan = parseScreenAutofillPlan(`\`\`\`json
 {"done": false, "summary": "Filled name", "actions": [
