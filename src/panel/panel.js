@@ -4,6 +4,7 @@ import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { AUTOFILL_PROGRESS_SOURCE, mergeScreenPass } from '../core/autofill-report.js';
+import { buildReviewTargets } from '../core/screen-autofill.js';
 import { focusLabelInFrames, jumpToLabel } from '../content/field-highlight.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
 import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
@@ -17,6 +18,7 @@ const HOST_TAG = 'jobmedaddy-panel';
 const OPEN_CLASS = 'jmd-open';
 const MIN_JOB_TEXT = 200;
 const AUTOFILL_LABEL = 'Autofill this application';
+const AUTOFILL_INTRO_MS = 1800;
 const BULK_EMAIL_BATCH_SIZE = 50;
 // Inline styles win over the host page's stylesheets, so the 0px host can't be restyled by the page.
 const HOST_STYLE = [
@@ -507,10 +509,20 @@ export function createPanel() {
     }
   }
 
+  // A short AI intro on each Autofill click. It is timed, not tied to filling, so the page is blurred for about 2 seconds at most.
+  let introTimer = null;
+  function playAutofillIntro() {
+    const intro = $('autofill-intro');
+    intro.classList.add('show');
+    clearTimeout(introTimer);
+    introTimer = setTimeout(() => intro.classList.remove('show'), AUTOFILL_INTRO_MS);
+  }
+
   async function onAutofill() {
     const button = $('autofill');
     button.disabled = true;
     button.textContent = 'Scanning...';
+    playAutofillIntro();
     setStatus('Scanning application and identifying fields...');
     const busyTodo = applicationTodo.map((item) => {
       const keepStatus = item.status === 'success' || item.status === 'skipped';
@@ -532,14 +544,14 @@ export function createPanel() {
       button.textContent = 'Filling & verifying...';
       const { report: domReport } = await send({ type: 'AUTOFILL' });
       let report = domReport;
-      // The AI screen pass only runs when fields are still open and an API key is set. It skips fields that already have a value.
-      const unresolved = domReport.failed.length + domReport.needsReview.length;
+      // The AI screen pass runs only when fields need review and an API key is set. It gets that list, so it decides those fields from the screenshot.
+      const reviewTargets = buildReviewTargets(domReport);
       const aiConfig = await getActiveAiConfig();
-      if (unresolved && aiConfig.apiKey) {
+      if (reviewTargets.length && aiConfig.apiKey) {
         button.textContent = 'AI is reading the screen...';
-        setStatus('Some fields are still open. Sharing the visible page with the AI to fill them.');
+        setStatus(`AI is looking at ${reviewTargets.length} field(s) that need review and choosing answers from your profile.`);
         try {
-          const { report: screenReport } = await send({ type: 'SCREEN_AUTOFILL' });
+          const { report: screenReport } = await send({ type: 'SCREEN_AUTOFILL', targets: reviewTargets });
           report = mergeScreenPass(domReport, screenReport);
         } catch (error) {
           setError(`Some fields are still open. The AI screen pass did not finish: ${error.message}`);

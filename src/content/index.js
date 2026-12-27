@@ -129,7 +129,7 @@ if (!globalThis.__jobMeDaddy) {
     scrape: () => scrapeJob(globalThis.location, document),
     autofill: (profile, resumeFile, job, learned) => autofillDocument(document, { profile, resumeFile, job, learned }),
     // Screen autofill runs only in the top frame. Iframes return null, so the service worker gets one report.
-    screenAutofill: (job) => (window.top === window ? runScreenAutofill(document, job) : null),
+    screenAutofill: (job, targets) => (window.top === window ? runScreenAutofill(document, job, targets) : null),
     scanAutofillTodo: () => scanAutofillTodo(document),
     badgeListings: (profile, appliedUrls) => badgePage(globalThis.location, document, profile, appliedUrls),
     getPageContacts: (profile) => collectPageContacts(document, profile),

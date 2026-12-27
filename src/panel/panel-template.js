@@ -384,6 +384,14 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .fill-ring-seg { fill: none; stroke-width: 12; transition: stroke 300ms ease; }
 .fill-ring-seg.filling { animation: ring-pulse 900ms ease-in-out infinite; }
 @keyframes ring-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+/* Autofill intro: blurs the page for about 2 seconds. pointer-events stays none so it can never trap the user. */
+.autofill-intro { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(19, 78, 74, 0.25); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; animation: intro-fade-in 250ms ease-out; }
+.autofill-intro.show { display: flex; }
+.autofill-intro-orb { width: 84px; height: 84px; border-radius: 50%; background: conic-gradient(from 0deg, #14B8A6, #0D9488, #EA580C, #14B8A6); animation: intro-spin 1.2s linear infinite, intro-breathe 1.2s ease-in-out infinite; box-shadow: 0 0 40px rgba(20, 184, 166, 0.6); }
+.autofill-intro-text { font-size: 22px; font-weight: 800; color: #FFFFFF; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35); letter-spacing: 0.2px; }
+@keyframes intro-spin { to { transform: rotate(360deg); } }
+@keyframes intro-breathe { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.08); } }
+@keyframes intro-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .fill-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .fill-ring-page { font-size: 18px; font-weight: 800; color: var(--color-fg); }
 .fill-ring-count { font-size: 12px; color: var(--color-muted-fg); }
@@ -471,6 +479,10 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 `;
 
 export const PANEL_HTML = `
+<div id="autofill-intro" class="autofill-intro" aria-hidden="true">
+  <div class="autofill-intro-orb"></div>
+  <div class="autofill-intro-text">Let daddy help you</div>
+</div>
 <button class="tab" type="button" aria-expanded="false" title="Show or hide JobMeDaddy"><span id="tab-label">JobMeDaddy</span></button>
 <aside class="panel" aria-label="JobMeDaddy">
   <header>

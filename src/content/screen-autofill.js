@@ -133,14 +133,14 @@ async function runAction(action, doc, report) {
  * Runs the screen loop in the top frame: capture, plan with Gemini, act, repeat.
  * Returns { report, steps, error }. Errors are returned, not thrown, so the panel can show them.
  */
-export async function runScreenAutofill(doc, job) {
+export async function runScreenAutofill(doc, job, targets = []) {
   const report = createAutofillReport();
   const history = [];
   let steps = 0;
   try {
     for (let step = 1; step <= SCREEN_MAX_STEPS; step++) {
       steps = step;
-      const response = await chrome.runtime.sendMessage({ type: 'SCREEN_AUTOFILL_STEP', job, step, history });
+      const response = await chrome.runtime.sendMessage({ type: 'SCREEN_AUTOFILL_STEP', job, step, history, targets });
       if (response?.error) return { report, steps, error: response.error };
       const plan = response?.plan || { done: true, summary: '', actions: [] };
       if (plan.summary) history.push(plan.summary);

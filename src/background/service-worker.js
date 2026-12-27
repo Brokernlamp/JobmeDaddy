@@ -314,8 +314,9 @@ async function handle(message, sender) {
     const profile = await getProfile();
     if (!profile) throw new Error('Upload your resume in Options first.');
     const job = await scanTab(tabId);
+    const targets = Array.isArray(message.targets) ? message.targets : [];
     // Only the top frame returns an outcome. Iframes return null and runInTab drops them.
-    const [outcome] = await runInTab(tabId, (j) => globalThis.__jobMeDaddy.screenAutofill(j), [job]);
+    const [outcome] = await runInTab(tabId, (j, t) => globalThis.__jobMeDaddy.screenAutofill(j, t), [job, targets]);
     if (!outcome) throw new Error('Screen autofill could not run on this page.');
     if (outcome.error) throw new Error(`Screen autofill stopped: ${outcome.error}`);
     return { report: outcome.report, job };
@@ -350,6 +351,7 @@ async function handle(message, sender) {
       step: message.step,
       history: message.history,
       screenshot,
+      targets: Array.isArray(message.targets) ? message.targets : [],
     });
     return { plan };
   }

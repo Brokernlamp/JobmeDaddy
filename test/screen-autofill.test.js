@@ -2,10 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SCREEN_MAX_ACTIONS,
+  SCREEN_MAX_TARGETS,
+  buildReviewTargets,
   buildScreenAutofillPrompt,
   mapPointToViewport,
   parseScreenAutofillPlan,
 } from '../src/core/screen-autofill.js';
+
+test('review targets merge needs-review and failed fields, dedupe labels, and cap the count', () => {
+  const report = {
+    needsReview: [{ label: 'Seniority Level', reason: 'pick one' }],
+    failed: [
+      { label: 'seniority level', reason: 'duplicate' },
+      { label: 'Work Authorization', reason: '' },
+    ],
+  };
+  assert.deepEqual(buildReviewTargets(report), [
+    { label: 'Seniority Level', reason: 'pick one' },
+    { label: 'Work Authorization', reason: '' },
+  ]);
+  const many = { needsReview: Array.from({ length: SCREEN_MAX_TARGETS + 5 }, (_, i) => ({ label: `Field ${i}`, reason: '' })) };
+  assert.equal(buildReviewTargets(many).length, SCREEN_MAX_TARGETS);
+});
+
+test('screen-autofill prompt lists review targets so the AI decides them from the screenshot', () => {
+  const prompt = buildScreenAutofillPrompt({
+    profile: { knowledge: {} },
+    job: {},
+    targets: [{ label: 'Seniority Level', reason: 'select2 needs a choice' }],
+  });
+  assert.match(prompt, /Fields the form scan could not answer/);
+  assert.match(prompt, /"Seniority Level" \(scan note: select2 needs a choice\)/);
+});
 
 test('screen-autofill prompt includes learned resume knowledge from the RAG corpus', () => {
   const prompt = buildScreenAutofillPrompt({

@@ -137,10 +137,10 @@ export async function planAgentActions({ observation, profile, job, learned = []
   return { actions: parseAgentPlan(text, { learned }), usedAi: true };
 }
 
-export async function planScreenAutofillStep({ profile, job, step, history, screenshot }) {
+export async function planScreenAutofillStep({ profile, job, step, history, screenshot, targets = [] }) {
   const config = await getActiveAiConfig();
   if (!config.apiKey) throw new Error('Add your AI API key in Options to use screen autofill.');
-  const prompt = buildScreenAutofillPrompt({ profile, job, step, history });
+  const prompt = buildScreenAutofillPrompt({ profile, job, step, history, targets });
   const text = await callAi(config, prompt, 30000, 1024, { mimeType: 'image/jpeg', data: screenshot });
   return parseScreenAutofillPlan(text);
 }
