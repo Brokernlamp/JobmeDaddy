@@ -49,7 +49,8 @@ function extractUsableOptions(options) {
       };
     })
     .filter(Boolean)
-    .filter((option) => option.text || option.value);
+    .filter((option) => option.text || option.value)
+    .filter((option) => option.value || !isPlaceholderOption({ text: option.text }));
 }
 
 /**

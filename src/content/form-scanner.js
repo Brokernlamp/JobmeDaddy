@@ -115,6 +115,8 @@ export function scanApplicationControls(doc) {
       if (el.closest?.('[role="option"]')) return false;
     }
     if (el.tagName === 'BUTTON' && !isDropdownTrigger(el)) return false;
+    // select2 nests a role="textbox" placeholder span inside its role="combobox" trigger. That span is part of the trigger, not a field.
+    if (el.getAttribute?.('role') === 'textbox' && el.parentElement?.closest?.('[role="combobox"]')) return false;
     return true;
   }).map((el) => ({
     el,

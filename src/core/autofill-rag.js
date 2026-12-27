@@ -1,3 +1,5 @@
+import { buildKnowledgeBase, currentRole, highestEducation, skillExperience } from './knowledge.js';
+
 function cleanText(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
@@ -14,6 +16,28 @@ export function tokenize(text) {
 function addChunk(chunks, source, text) {
   const clean = cleanText(text);
   if (clean) chunks.push({ source, text: clean.slice(0, 1200) });
+}
+
+/** Reasoned facts derived from the resume: current role, total years, highest degree, and years per listed skill. */
+function structuredFacts(profile) {
+  if (!profile || typeof profile !== 'object') return '';
+  try {
+    const kb = buildKnowledgeBase(profile);
+    const lines = [];
+    const current = currentRole(kb);
+    if (current.role) lines.push(`Current role: ${current.role.title || ''} at ${current.role.company || ''}`.trim());
+    if (kb.totalYears) lines.push(`Total years of experience: ${kb.totalYears}`);
+    const edu = highestEducation(kb);
+    if (edu.education?.degree) lines.push(`Highest education: ${edu.education.degree}${edu.education.school ? ` from ${edu.education.school}` : ''}`);
+    const skills = Array.isArray(profile.skills) ? profile.skills.slice(0, 40) : [];
+    for (const skill of skills) {
+      const exp = skillExperience(kb, skill);
+      if (exp.years) lines.push(`Years of ${exp.skill}: ${exp.years}`);
+    }
+    return lines.join('\n');
+  } catch {
+    return '';
+  }
 }
 
 export function buildAutofillCorpus({ profile, job, field, learned = [] }) {
@@ -58,6 +82,7 @@ export function buildAutofillCorpus({ profile, job, field, learned = [] }) {
   addChunk(chunks, 'candidate.detected_skills', Array.isArray(profile?.detectedSkills) ? `Detected skills: ${profile.detectedSkills.join(', ')}` : '');
   addChunk(chunks, 'candidate.certifications', Array.isArray(profile?.certifications) ? `Certifications: ${profile.certifications.join('\n')}` : '');
   addChunk(chunks, 'candidate.projects', Array.isArray(profile?.projects) ? `Projects: ${profile.projects.join('\n')}` : '');
+  addChunk(chunks, 'candidate.structured_facts', structuredFacts(profile));
 
   addChunk(chunks, 'job', [
     job?.title && `Job title: ${job.title}`,

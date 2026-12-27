@@ -41,6 +41,12 @@ test('treats placeholder options as never matching a real answer', () => {
   assert.equal(isPlaceholderOption({ text: 'Canada', value: 'ca' }), false);
 });
 
+test('skips a "Select an option" placeholder but keeps the original list index', () => {
+  const options = [{ text: 'Select an option', value: '' }, { text: 'India', value: '' }];
+  assert.equal(matchOption(options, 'Select an option'), -1);
+  assert.equal(matchOption(options, 'India'), 1);
+});
+
 test('option matching tolerates null and malformed live-DOM items', () => {
   assert.equal(matchOption([null, undefined, { text: '', value: '' }, { text: 'India', value: 'in' }], 'India'), 3);
   assert.equal(matchOption(null, 'India'), -1);

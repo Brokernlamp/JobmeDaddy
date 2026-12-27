@@ -49,7 +49,16 @@ export function hasValue(el) {
   }
   if (el.isContentEditable) return Boolean(String(el.innerText || el.textContent || '').trim());
   if (isCombobox(el) && comboboxCommitted(el)) return true;
+  // Non-input comboboxes (for example select2 spans) show "Select an option" until a choice is made.
+  if (el.getAttribute?.('role') === 'combobox' && el.tagName !== 'INPUT') return comboboxShownText(el) !== '';
   return String(el.value || '').trim() !== '';
+}
+
+/** Text shown by a non-input combobox, or '' when only placeholder text is showing. */
+function comboboxShownText(el) {
+  if (el.querySelector?.('[class*="placeholder" i]')) return '';
+  const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+  return isPlaceholderOption({ text }) ? '' : text;
 }
 
 /** Text the user sees for a control's current value. Selects report the option text, which is what learned answers store. */

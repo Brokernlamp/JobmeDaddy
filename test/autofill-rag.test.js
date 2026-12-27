@@ -26,6 +26,24 @@ test('RAG retrieves relevant education and saved answers for university question
   assert.ok(relevant.some((chunk) => chunk.text.includes('Savitribai')));
 });
 
+test('RAG adds reasoned resume facts such as current role and skill years', () => {
+  const profile = {
+    contact: { fullName: 'Ada Lovelace' },
+    experience: [
+      { title: 'Engineer', company: 'Old Co', startDate: 'Jan 2015', endDate: 'Dec 2017' },
+      { title: 'Senior Engineer', company: 'Now Co', startDate: 'Jan 2019', current: true, bullets: ['Built APIs in Python'] },
+    ],
+    education: [{ school: 'Pune University', degree: 'BSc', field: 'CS' }],
+    skills: ['Python'],
+  };
+  const corpus = buildAutofillCorpus({ profile, job: {}, field: {} });
+  const facts = corpus.find((chunk) => chunk.source === 'candidate.structured_facts');
+  assert.ok(facts, 'structured facts chunk is present');
+  assert.match(facts.text, /Current role: Senior Engineer at Now Co/);
+  assert.match(facts.text, /Highest education: BSc from Pune University/);
+  assert.match(facts.text, /Years of Python/);
+});
+
 test('RAG keeps retrieval bounded', () => {
   const input = {
     profile: {

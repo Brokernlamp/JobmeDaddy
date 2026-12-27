@@ -2,6 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasValue, readValue, sanitizeDomContext } from '../src/content/field-dom.js';
 
+test('a non-input combobox showing only placeholder text is not a filled value', () => {
+  const placeholderSpan = { textContent: 'Select an option', className: 'select2-selection__placeholder' };
+  const trigger = (text, placeholder) => ({
+    tagName: 'SPAN',
+    textContent: text,
+    getAttribute: (name) => (name === 'role' ? 'combobox' : null),
+    querySelector: () => placeholder,
+  });
+  assert.equal(hasValue(trigger('Select an option', placeholderSpan)), false);
+  assert.equal(hasValue(trigger('India', null)), true);
+});
+
 test('selected options with empty values still count when their visible text is meaningful', () => {
   const select = {
     tagName: 'SELECT',

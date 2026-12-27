@@ -224,7 +224,8 @@ export function getVisibleOptions(el) {
     if (!visible(node) || node.closest?.('jobmedaddy-panel')) return false;
     const text = String(node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
     const normalized = normalizeOption(text);
-    if (!normalized || seenLabels.has(normalized)) return false;
+    // Placeholder text such as "Select an option" is not a choice. Ignoring it lets waitForOptions keep polling for real options.
+    if (!normalized || isPlaceholderOption({ text }) || seenLabels.has(normalized)) return false;
     seenLabels.add(normalized);
     return true;
   });
