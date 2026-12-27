@@ -5,7 +5,7 @@ import { draftWhyUs } from '../core/draft.js';
 import { latestQuestion } from '../core/chat.js';
 import { findLearnedValue } from '../core/learned.js';
 import { isPlaceholderOption, matchOption } from '../core/options.js';
-import { parseIsoDate } from '../core/form-date.js';
+import { formatIsoDate, parseAnyDate } from '../core/form-date.js';
 import { jmdLog } from './debug-log.js';
 import { clearFieldHighlights, highlightLabel, rememberControl } from './field-highlight.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
@@ -87,8 +87,10 @@ export async function applyValue(el, wanted) {
 async function applyValueToControl(el, wanted) {
   if (!wanted) return { ok: false, reason: 'The profile has no value for this field' };
   if (isDateInput(el)) {
-    if (parseIsoDate(wanted)) return fillDateField(el, String(wanted).trim());
-    if (el.readOnly && !isDropdownTrigger(el)) return { ok: false, reason: 'This date picker needs a full date (YYYY-MM-DD)' };
+    const date = parseAnyDate(wanted, el.getAttribute?.('placeholder') || '');
+    if (date) return fillDateField(el, formatIsoDate(date));
+    jmdLog('DATE_UNREADABLE', `${controlName(el)} could not read "${String(wanted).slice(0, 60)}" as a date`);
+    return { ok: false, reason: 'The saved date could not be read as a date. Use a form like 1 Aug 2024 or 2024-08-01' };
   }
   if (el.tagName === 'SELECT') {
     if (el.multiple) {
@@ -118,12 +120,10 @@ async function applyValueToControl(el, wanted) {
     }
     return fillCustomDropdown(el, wanted);
   }
-  if (el.tagName === 'INPUT' && ['date', 'datetime-local', 'month'].includes(String(el.type || '').toLowerCase())) {
-    const type = String(el.type || '').toLowerCase();
-    const isoPattern = type === 'month' ? /^\d{4}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
-    if (!isoPattern.test(String(wanted).trim())) {
-      return { ok: false, reason: 'The saved date format does not match this date control' };
-    }
+  if (el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'datetime-local') {
+    const date = parseAnyDate(wanted, el.getAttribute?.('placeholder') || '');
+    if (!date) return { ok: false, reason: 'The saved date could not be read as a date. Use a form like 1 Aug 2024 or 2024-08-01' };
+    wanted = `${formatIsoDate(date)}T00:00`;
   }
   setTextValue(el, wanted);
   markFilled(el, wanted);

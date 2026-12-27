@@ -36,6 +36,56 @@ export function parseIsoDate(value) {
   return { year, month, day };
 }
 
+function checkedDate(year, month, day) {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return { year, month, day };
+}
+
+function fullYear(text) {
+  const year = Number(text);
+  if (String(text).length > 2) return year;
+  return year > 50 ? 1900 + year : 2000 + year;
+}
+
+/**
+ * Reads a saved date in the common written forms: ISO, 1 Aug 2024, August 1, 2024, Aug 2024, 01/08/2024, 2024/08/01.
+ * Numeric dates follow the field's placeholder order (DD/MM or MM/DD). Without a clear placeholder, a value
+ * above 12 decides the order, and otherwise day comes first. Returns {year, month, day} or null.
+ */
+export function parseAnyDate(text, placeholder = '') {
+  const value = String(text || '').trim().replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const iso = parseIsoDate(value);
+  if (iso) return iso;
+
+  let match = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(value);
+  if (match) return checkedDate(Number(match[1]), Number(match[2]), Number(match[3]));
+
+  match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(value);
+  if (match) {
+    const [first, second] = [Number(match[1]), Number(match[2])];
+    const placeholderFirst = /^[dm]/i.exec(String(placeholder || '').trim())?.[0]?.toLowerCase();
+    const monthFirst = placeholderFirst ? placeholderFirst === 'm' : first <= 12 && second > 12;
+    const month = monthFirst ? first : second;
+    const day = monthFirst ? second : first;
+    return checkedDate(fullYear(match[3]), month, day);
+  }
+
+  match = /^(\d{4})-(\d{1,2})$/.exec(value);
+  if (match) return checkedDate(Number(match[1]), Number(match[2]), 1);
+
+  match = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+) (\d{4})$/i.exec(value);
+  if (match && monthIndex(match[2])) return checkedDate(Number(match[3]), monthIndex(match[2]), Number(match[1]));
+
+  match = /^([a-z]+) (\d{1,2})(?:st|nd|rd|th)? (\d{4})$/i.exec(value);
+  if (match && monthIndex(match[1])) return checkedDate(Number(match[3]), monthIndex(match[1]), Number(match[2]));
+
+  match = /^([a-z]+) (\d{4})$/i.exec(value);
+  if (match && monthIndex(match[1])) return checkedDate(Number(match[2]), monthIndex(match[1]), 1);
+
+  return null;
+}
+
 export function formatIsoDate(date) {
   return `${String(date.year).padStart(4, '0')}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`;
 }
