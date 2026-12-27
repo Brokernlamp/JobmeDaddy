@@ -2,6 +2,8 @@ import { normalizeConfidence } from './autofill-ai.js';
 
 const UNSAFE_CLICK_RE = /\b(submit|apply|send|finish|complete|confirm|delete|remove|cancel)\b/i;
 const VALID_ACTIONS = new Set(['fill', 'select', 'click', 'scroll', 'done']);
+const FIELD_ACTIONS = new Set(['fill', 'select', 'click']);
+export const AGENT_MAX_ACTIONS = 3;
 
 /**
  * Returns true only when clicking a button/control is safe (never Submit/Apply/Delete).
@@ -10,6 +12,25 @@ export function isSafeAgentClick(label) {
   const clean = String(label || '').replace(/\s+/g, ' ').trim();
   if (!clean) return false;
   return !UNSAFE_CLICK_RE.test(clean);
+}
+
+/**
+ * Keeps the planner's field actions that can run now, in order: one per known, empty target,
+ * no duplicates, no low-confidence guesses, and no more than `limit`. Scroll and done are ignored.
+ */
+export function selectAgentActions(actions, candidateIds = [], limit = AGENT_MAX_ACTIONS) {
+  const allowed = new Set(candidateIds);
+  const seen = new Set();
+  const queue = [];
+  for (const act of Array.isArray(actions) ? actions : []) {
+    if (!act || act.confidence === 'low' || !FIELD_ACTIONS.has(act.action)) continue;
+    if (!allowed.has(act.targetId) || seen.has(act.targetId)) continue;
+    if (act.action !== 'click' && !act.value) continue;
+    seen.add(act.targetId);
+    queue.push(act);
+    if (queue.length >= limit) break;
+  }
+  return queue;
 }
 
 /**
@@ -22,10 +43,12 @@ export function serializeAgentObservation({ elements = [], pageTitle = '', url =
     tag: String(el.tag || '').toLowerCase(),
     type: String(el.type || '').toLowerCase(),
     role: String(el.role || '').toLowerCase(),
+    kind: String(el.kind || '').toLowerCase().slice(0, 20),
     label: String(el.label || '').replace(/\s+/g, ' ').trim().slice(0, 180),
     groupLabel: String(el.groupLabel || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     filled: Boolean(el.filled),
     required: Boolean(el.required),
+    lastError: String(el.lastError || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     options: Array.isArray(el.options) ? el.options.slice(0, 25).map((o) => String(o).slice(0, 80)) : [],
   }));
   return {
@@ -40,6 +63,7 @@ export function buildAgentPlanPrompt({ observation, profile = {}, job = {}, lear
   const elementLines = (observation?.elements || []).map((el) => {
     const parts = [
       `[${el.id}]`,
+      el.kind && `kind=${el.kind}`,
       el.tag || 'control',
       el.type && `type=${el.type}`,
       el.role && `role=${el.role}`,
@@ -47,6 +71,7 @@ export function buildAgentPlanPrompt({ observation, profile = {}, job = {}, lear
       el.groupLabel && `group="${el.groupLabel}"`,
       el.filled ? 'state=FILLED' : 'state=EMPTY',
       el.required && 'required=true',
+      el.lastError && `lastError="${el.lastError}"`,
       el.options?.length && `options=[${el.options.join(' | ')}]`,
     ].filter(Boolean);
     return parts.join(' ');
@@ -62,14 +87,17 @@ export function buildAgentPlanPrompt({ observation, profile = {}, job = {}, lear
     : '';
 
   return [
-    'You are an in-page job application agent. Observe the indexed controls and plan the next safe actions.',
-    'Return ONLY valid JSON: {"actions":[{"action":"fill|select|click|scroll|done","targetId":"el-1","memoryId":"M0","value":"...","confidence":"high|medium|low"}]}',
+    'You are an in-page job application agent. Fill the EMPTY controls one field at a time, finishing each before the next.',
+    'Return ONLY valid JSON: {"actions":[{"action":"fill|select|click","targetId":"el-1","memoryId":"M0","value":"...","confidence":"high|medium|low"}]}',
+    `Return at most ${AGENT_MAX_ACTIONS} actions, each for a different targetId, in the order to fill them. Prefer required fields. The page is re-checked after each action.`,
     'Rules:',
     '- Never overwrite state=FILLED controls.',
+    '- kind=text, textarea, or rich-text: use "fill" with the exact answer. kind=date: use YYYY-MM-DD.',
+    '- kind=select, dropdown, or multi-select: use "select" and copy the value exactly from options=[...]. For multi-select, join options with ", ".',
+    '- If an element has lastError, the previous attempt failed. Choose a different value or omit the action.',
     '- Never click Submit, Apply, Send, Finish, or Delete.',
     '- Never answer demographic, disability, veteran, criminal, salary, sponsorship, visa, or DOB questions unless a matching Memory entry exists.',
     '- First check Memory: if a Memory entry (M0, M1, ...) semantically answers a field, set "memoryId":"M0" and omit "value".',
-    '- For select/dropdowns, pick an exact option from options=[...]. For multi-select skills, join multiple options with ", ".',
     '- Never invent candidate facts; if unsure, omit the action or set confidence="low".',
     `Job: ${String(job?.title || 'Unknown').slice(0, 120)} at ${String(job?.company || 'Unknown').slice(0, 120)}`,
     summary && `Candidate summary: ${summary}`,

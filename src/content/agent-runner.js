@@ -1,5 +1,5 @@
-import { buildAgentPlanPrompt, isSafeAgentClick, parseAgentPlan, serializeAgentObservation } from '../core/agent-loop.js';
-import { addSuccess } from '../core/autofill-report.js';
+import { buildAgentPlanPrompt, isSafeAgentClick, parseAgentPlan, selectAgentActions, serializeAgentObservation } from '../core/agent-loop.js';
+import { addFailed, addSuccess } from '../core/autofill-report.js';
 import { classifyField } from '../core/field-rules.js';
 import { isPlaceholderOption } from '../core/options.js';
 import { applyValue } from './dom-fill.js';
@@ -42,23 +42,47 @@ async function createPlanner(learned = []) {
   return null;
 }
 
-async function collectElements(doc, scanned, { emptyOnly = false } = {}) {
+const MAX_ATTEMPTS_PER_FIELD = 2;
+const VERIFIER_PASSES = 2;
+const DATE_TYPES = new Set(['date', 'datetime-local', 'month']);
+
+function createRunState() {
+  return { optionCache: new Map(), failures: new Map(), attempts: new Map() };
+}
+
+function controlKind(el) {
+  if (el.tagName === 'SELECT') return el.multiple ? 'multi-select' : 'select';
+  if (isDropdownTrigger(el)) return 'dropdown';
+  if (el.tagName === 'TEXTAREA') return 'textarea';
+  if (el.isContentEditable) return 'rich-text';
+  if (el.tagName === 'INPUT' && DATE_TYPES.has(String(el.type || '').toLowerCase())) return 'date';
+  return 'text';
+}
+
+async function optionsFor(el, state) {
+  if (el.tagName === 'SELECT') {
+    return [...el.options].filter((o) => !isPlaceholderOption(o)).map((o) => o.text).filter(Boolean);
+  }
+  if (!isDropdownTrigger(el)) return [];
+  if (!state.optionCache.has(el)) state.optionCache.set(el, await inspectCustomDropdownOptions(el));
+  return state.optionCache.get(el);
+}
+
+/** Lists only empty, not-yet-exhausted, non-sensitive controls for the planner. Filled ones are never shown. */
+async function collectElements(scanned, state, { emptyOnly = false } = {}) {
   const byId = new Map();
   const elements = [];
   for (let index = 0; index < scanned.length; index++) {
     const entry = scanned[index];
     const filled = hasValue(entry.el);
     if (emptyOnly && filled) continue;
+    if (!filled && (state.attempts.get(entry.el) || 0) >= MAX_ATTEMPTS_PER_FIELD) continue;
+    if (classifyField(entry.field)?.kind === 'skip') continue;
     const id = `el-${index + 1}`;
     byId.set(id, entry);
-    let options = [];
-    if (entry.el.tagName === 'SELECT') {
-      options = [...entry.el.options].filter((o) => !isPlaceholderOption(o)).map((o) => o.text).filter(Boolean);
-    } else if (!filled && isDropdownTrigger(entry.el)) {
-      options = await inspectCustomDropdownOptions(entry.el);
-    }
     elements.push({
       id,
+      kind: controlKind(entry.el),
       tag: entry.field.tag,
       type: entry.field.type,
       role: entry.field.role,
@@ -66,10 +90,70 @@ async function collectElements(doc, scanned, { emptyOnly = false } = {}) {
       groupLabel: entry.field.groupLabel || '',
       filled,
       required: entry.field.required,
-      options,
+      lastError: state.failures.get(entry.el) || '',
+      options: await optionsFor(entry.el, state),
     });
   }
   return { byId, elements };
+}
+
+/** Applies one planned action, verifies it, and records the outcome for the next planner call. */
+async function applyOne(act, entry, state) {
+  const { el, field } = entry;
+  state.attempts.set(el, (state.attempts.get(el) || 0) + 1);
+  el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  if (act.action === 'click') {
+    state.attempts.set(el, MAX_ATTEMPTS_PER_FIELD);
+    if (!isSafeAgentClick(field.label || el.innerText || el.textContent)) {
+      state.failures.set(el, 'Button label is not safe to click');
+      return false;
+    }
+    clickNode(el);
+    await sleep(250);
+    state.failures.delete(el);
+    return true;
+  }
+  const res = await applyValue(el, act.value);
+  if (res?.ok) {
+    state.failures.delete(el);
+    return true;
+  }
+  state.failures.set(el, res?.reason || 'Could not verify the value');
+  return false;
+}
+
+function pageChanged(doc, plannedElements) {
+  const now = scanApplicationControls(doc).map((entry) => entry.el);
+  return now.length !== plannedElements.length || now.some((el, i) => el !== plannedElements[i]);
+}
+
+/**
+ * Works through planned actions one field at a time. After each field it checks the page:
+ * if controls appeared or disappeared, it stops so the planner can observe the new page.
+ */
+async function completeOneByOne(doc, queue, byId, plannedElements, state, report) {
+  let applied = 0;
+  for (const act of queue) {
+    const entry = byId.get(act.targetId);
+    if (!entry || hasValue(entry.el)) continue;
+    const ok = await applyOne(act, entry, state);
+    if (ok) {
+      applied += 1;
+      if (report) addSuccess(report, entry.field.label || entry.field.name || entry.field.tag);
+    }
+    if (pageChanged(doc, plannedElements)) break;
+  }
+  return applied;
+}
+
+function reportUnfilled(doc, state, report) {
+  if (!report) return;
+  for (const entry of scanApplicationControls(doc)) {
+    const reason = state.failures.get(entry.el);
+    if (reason && !hasValue(entry.el)) {
+      addFailed(report, entry.field.label || entry.field.name || entry.field.tag, reason);
+    }
+  }
 }
 
 /**
@@ -77,17 +161,18 @@ async function collectElements(doc, scanned, { emptyOnly = false } = {}) {
  * Runs an Observe -> Plan -> Act -> Verify loop using Chrome's local LanguageModel or configured AI provider (OpenRouter/Gemini).
  * Never clicks Submit/Apply, never overwrites filled fields.
  */
-export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = [], report = null, maxSteps = 4 } = {}) {
+export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = [], report = null, maxSteps = 6 } = {}) {
   const planner = await createPlanner(learned);
   if (!planner) return { used: false, actionsApplied: 0 };
 
+  const state = createRunState();
   let actionsApplied = 0;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
       const scanned = scanApplicationControls(doc);
-      const { byId, elements } = await collectElements(doc, scanned);
-      if (!elements.some((el) => !el.filled)) break;
+      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true });
+      if (!elements.length) break;
 
       const observation = serializeAgentObservation({
         elements,
@@ -97,52 +182,10 @@ export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = []
       });
 
       const actions = await planner.plan({ observation, profile, job });
-      if (!actions.length) break;
+      const queue = selectAgentActions(actions, elements.map((el) => el.id));
+      if (!queue.length) break;
 
-      let stepProgress = 0;
-      let shouldStop = false;
-
-      for (const act of actions) {
-        if (act.action === 'done') {
-          shouldStop = true;
-          break;
-        }
-        if (act.action === 'scroll') {
-          doc.defaultView?.scrollBy?.({ top: 450, behavior: 'smooth' });
-          await sleep(200);
-          continue;
-        }
-        if (act.confidence === 'low') continue;
-
-        const target = byId.get(act.targetId);
-        if (!target) continue;
-        const { el, field } = target;
-
-        if (hasValue(el)) continue;
-
-        if (act.action === 'click') {
-          if (classifyField(field)?.kind === 'skip') continue;
-          if (!isSafeAgentClick(field.label || el.innerText || el.textContent)) continue;
-          el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-          clickNode(el);
-          stepProgress += 1;
-          actionsApplied += 1;
-          await sleep(250);
-          continue;
-        }
-
-        if ((act.action === 'fill' || act.action === 'select') && act.value) {
-          el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-          const res = await applyValue(el, act.value);
-          if (res?.ok) {
-            stepProgress += 1;
-            actionsApplied += 1;
-            if (report) addSuccess(report, field.label || field.name || field.tag);
-          }
-        }
-      }
-
-      if (shouldStop || stepProgress === 0) break;
+      actionsApplied += await completeOneByOne(doc, queue, byId, scanned.map((e) => e.el), state, report);
     }
   } finally {
     planner.close();
@@ -153,36 +196,37 @@ export async function runAgenticLoop(doc, { profile = {}, job = {}, learned = []
 
 /**
  * Agent 2: Reviewer & Verifier.
- * Re-scans for any still-empty fields after Agent 1 and attempts a targeted fill pass.
+ * Re-scans for any still-empty fields after Agent 1, fills them one at a time, and reports what is still empty.
  */
 export async function runVerifierAgent(doc, { profile = {}, job = {}, learned = [], report = null } = {}) {
-  const scanned = scanApplicationControls(doc);
-  const { byId, elements } = await collectElements(doc, scanned, { emptyOnly: true });
-  if (!elements.length) return { used: false, actionsApplied: 0 };
+  if (!scanApplicationControls(doc).some((entry) => !hasValue(entry.el))) {
+    return { used: false, actionsApplied: 0 };
+  }
 
   const planner = await createPlanner(learned);
   if (!planner) return { used: false, actionsApplied: 0 };
 
+  const state = createRunState();
   let actionsApplied = 0;
   try {
-    const observation = serializeAgentObservation({
-      elements,
-      pageTitle: doc.title || '',
-      url: doc.location?.href || '',
-      step: 99,
-    });
-    const actions = await planner.plan({ observation, profile, job });
-    for (const act of actions) {
-      if (act.confidence === 'low' || (act.action !== 'fill' && act.action !== 'select') || !act.value) continue;
-      const target = byId.get(act.targetId);
-      if (!target || hasValue(target.el)) continue;
-      target.el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-      const res = await applyValue(target.el, act.value);
-      if (res?.ok) {
-        actionsApplied += 1;
-        if (report) addSuccess(report, target.field.label || target.field.name || target.field.tag);
-      }
+    for (let pass = 1; pass <= VERIFIER_PASSES; pass++) {
+      const scanned = scanApplicationControls(doc);
+      const { byId, elements } = await collectElements(scanned, state, { emptyOnly: true });
+      if (!elements.length) break;
+
+      const observation = serializeAgentObservation({
+        elements,
+        pageTitle: doc.title || '',
+        url: doc.location?.href || '',
+        step: 99,
+      });
+      const actions = await planner.plan({ observation, profile, job });
+      const queue = selectAgentActions(actions, elements.map((el) => el.id));
+      if (!queue.length) break;
+
+      actionsApplied += await completeOneByOne(doc, queue, byId, scanned.map((e) => e.el), state, report);
     }
+    reportUnfilled(doc, state, report);
   } finally {
     planner.close();
   }

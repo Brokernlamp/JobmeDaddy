@@ -4,6 +4,7 @@ import {
   buildAgentPlanPrompt,
   isSafeAgentClick,
   parseAgentPlan,
+  selectAgentActions,
   serializeAgentObservation,
 } from '../src/core/agent-loop.js';
 
@@ -53,4 +54,35 @@ test('buildAgentPlanPrompt includes safety rules and indexed elements', () => {
   assert.match(prompt, /\[el-1\]/);
   assert.match(prompt, /Never click Submit, Apply/);
   assert.match(prompt, /JavaScript, Node\.js/);
+});
+
+test('selectAgentActions keeps one valid field action per target and caps the batch', () => {
+  const queue = selectAgentActions([
+    { action: 'fill', targetId: 'el-1', value: 'Pune', confidence: 'high' },
+    { action: 'fill', targetId: 'el-1', value: 'Duplicate', confidence: 'high' },
+    { action: 'fill', targetId: 'el-2', value: 'x', confidence: 'low' },
+    { action: 'fill', targetId: 'el-9', value: 'Unknown target', confidence: 'high' },
+    { action: 'select', targetId: 'el-3', value: '', confidence: 'high' },
+    { action: 'scroll', targetId: 'el-4', value: '', confidence: 'high' },
+    { action: 'select', targetId: 'el-5', value: 'Yes', confidence: 'medium' },
+    { action: 'fill', targetId: 'el-6', value: 'Extra', confidence: 'high' },
+  ], ['el-1', 'el-2', 'el-3', 'el-4', 'el-5', 'el-6']);
+  assert.deepEqual(queue.map((a) => a.targetId), ['el-1', 'el-5', 'el-6']);
+});
+
+test('buildAgentPlanPrompt shows field kind, dropdown options, and the last error', () => {
+  const obs = serializeAgentObservation({
+    elements: [{
+      id: 'el-1',
+      kind: 'dropdown',
+      tag: 'div',
+      label: 'Notice period',
+      options: ['Immediate', '30 days'],
+      lastError: 'Could not verify the value',
+    }],
+  });
+  const prompt = buildAgentPlanPrompt({ observation: obs });
+  assert.match(prompt, /kind=dropdown/);
+  assert.match(prompt, /options=\[Immediate \| 30 days\]/);
+  assert.match(prompt, /lastError="Could not verify the value"/);
 });

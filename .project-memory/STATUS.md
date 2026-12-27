@@ -21,12 +21,12 @@ In progress or blocked:
 
 <!-- devkit:begin git-snapshot -->
 - Branch: phase-3-autoapply-engine
-- Latest commit: 5ab3614
-- Uncommitted changes: 51
+- Latest commit: a439526
+- Uncommitted changes: 9
 - Recent commits:
-  - 5ab3614 fix: guard malformed DOM input types
-  - e6ba778 perf: batch and cache autofill AI answers
-  - 8347129 feat: add intelligent phase 3 autofill
-  - 84bd910 fix: prevent duplicate Glassdoor listing badges
-  - bd47164 docs: update project memory for v1.0.2
+  - a439526 feat: add 2-agent planner and verifier pipeline backed by OpenRouter/Gemini
+  - 464b421 fix: update OpenRouter model to nvidia/nemotron-3.5-super-vl:free
+  - 2bdadb7 fix: wire memoryId pointer, allow readonly dropdown triggers, let confirmed memory override skip rules, and fix OpenRouter status
+  - 506790d feat: add OpenRouter provider with NVIDIA Nemotron 3.5 Super VL (free)
+  - b20eb15 fix: guide AI on single vs multi-select dropdowns and harden custom multi-select
 <!-- devkit:end git-snapshot -->
