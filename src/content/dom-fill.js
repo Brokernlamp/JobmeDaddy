@@ -10,7 +10,7 @@ import { jmdLog } from './debug-log.js';
 import { clearFieldHighlights, highlightLabel, rememberControl, setWizardPage } from './field-highlight.js';
 import { fillBeat } from './fill-pacer.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
-import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
+import { fieldFingerprint, isLearnable, isSafeNextButtonText, markFilled, saveAnswersOnNext } from './learn.js';
 import { isDateInput, isDropdownTrigger, isVisibleControl, scanApplicationControls } from './form-scanner.js';
 import { fillDateField } from './date-fill.js';
 import {
@@ -326,12 +326,7 @@ function todoType(el) {
   return 'text';
 }
 
-export function isSafeNextButtonText(text) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (!clean) return false;
-  if (/^(submit|apply|send|send application|finish|complete application|confirm application)\b/.test(clean)) return false;
-  return /\b(next|continue|proceed|save and continue|save & continue|next step|continue to)\b/.test(clean);
-}
+export { isSafeNextButtonText } from './learn.js';
 
 function findSafeNextButton(doc) {
   const candidates = [
@@ -628,13 +623,16 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
  * @param {object[]} [learned] stored learned entries; only confirmed ones are used
  * @returns {Promise<{filled: string[], drafted: string[], learned: string[], learnedIds: string[], skipped: {label: string, reason: string}[], review: string[], chatFilled: string[], chatReview: string[]}>}
  */
+/** Upper bound on Add clicks per run. Each section still stops at its resume count minus the one existing entry. */
+const MAX_REPEAT_ADD_CLICKS = 15;
+
 async function expandRepeatableSections(doc, profile = {}) {
   const expCount = Array.isArray(profile?.experience) ? profile.experience.length : 0;
   const eduCount = Array.isArray(profile?.education) ? profile.education.length : 0;
   if (expCount <= 1 && eduCount <= 1) return 0;
 
   let clicks = 0;
-  const maxClicks = 5;
+  const maxClicks = MAX_REPEAT_ADD_CLICKS;
   const clickedTargets = { experience: 0, education: 0 };
 
   for (let round = 0; round < maxClicks; round++) {
@@ -869,7 +867,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
 
   // Add repeated education or experience sections only when the profile has more records
   // and the portal exposes a clearly labelled add-section button.
-  for (let index = 0; index < 3; index++) {
+  for (let index = 0; index < MAX_REPEAT_ADD_CLICKS; index++) {
     const experienceCount = Array.isArray(profile.experience) ? profile.experience.length : 0;
     const educationCount = Array.isArray(profile.education) ? profile.education.length : 0;
     const experienceUsed = repeatIndices.get('company') || repeatIndices.get('title') || 0;
@@ -916,6 +914,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   for (let page = 0; page < 6; page++) {
     const nextButton = findSafeNextButton(doc);
     if (!nextButton) break;
+    await saveAnswersOnNext(doc);
     clickNode(nextButton);
     jmdLog('NEXT_PAGE', `clicked "${String(nextButton.innerText || nextButton.textContent || nextButton.value || '').trim().slice(0, 40)}"`);
     await sleep(900);
