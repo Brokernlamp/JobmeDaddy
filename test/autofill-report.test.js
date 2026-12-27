@@ -8,8 +8,23 @@ import {
   createAutofillReport,
   initializeTodo,
   mergeAutofillReports,
+  mergeScreenPass,
   setTodoStatus,
+  onTodoChange,
+  settleTodo,
 } from '../src/core/autofill-report.js';
+
+test('todo listener receives the checklist on each status change and stops after null', () => {
+  const report = createAutofillReport();
+  initializeTodo(report, [{ label: 'Phone', type: 'text', status: 'pending' }]);
+  const seen = [];
+  onTodoChange((todo) => seen.push(todo.find((item) => item.label === 'Phone').status));
+  setTodoStatus(report, 'Phone', 'filling');
+  addSuccess(report, 'Phone');
+  onTodoChange(null);
+  addFailed(report, 'Phone', 'late change');
+  assert.deepEqual(seen, ['filling', 'success']);
+});
 
 test('autofill report distinguishes success, failure, skipped and review', () => {
   const report = createAutofillReport();
@@ -61,4 +76,30 @@ test('todo initialization preserves scan-time filled and skipped statuses', () =
   ]);
   assert.deepEqual(report.todo.map((item) => item.status), ['success', 'skipped', 'pending']);
   assert.equal(report.todo[1].reason, 'demographic question');
+});
+
+test('screen pass fills a field the DOM pass left unresolved, so it no longer counts as failed', () => {
+  const dom = createAutofillReport();
+  initializeTodo(dom, [{ label: 'Phone', type: 'text', status: 'pending' }, { label: 'Summary', type: 'text', status: 'pending' }]);
+  addFailed(dom, 'Phone', 'Could not verify');
+  addNeedsReview(dom, 'Summary');
+  const screen = createAutofillReport();
+  addSuccess(screen, 'Phone');
+  const merged = mergeScreenPass(dom, screen);
+  assert.deepEqual(merged.failed, []);
+  assert.deepEqual(merged.needsReview.map((item) => item.label), ['Summary']);
+  assert.deepEqual(merged.filled, ['Phone']);
+  assert.equal(merged.todo.find((item) => item.label === 'Phone').status, 'success');
+});
+
+test('ending a run returns rows still marked filling to pending, and keeps the other statuses', () => {
+  const report = createAutofillReport();
+  initializeTodo(report, [
+    { label: 'Resume', type: 'file', status: 'pending' },
+    { label: 'Phone', type: 'text', status: 'pending' },
+  ]);
+  setTodoStatus(report, 'Resume', 'filling');
+  addSuccess(report, 'Phone');
+  settleTodo(report);
+  assert.deepEqual(report.todo.map((item) => item.status), ['pending', 'success']);
 });

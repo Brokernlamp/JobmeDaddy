@@ -14,6 +14,7 @@ const MIME = {
 const CONTACT_FIELDS = [
   ['fullName', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'],
   ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'],
+  ['dateOfBirth', 'Date of birth', 'date'], ['state', 'State / Region'],
 ];
 
 let pendingFile = null; // a newly chosen file, not saved yet
@@ -110,7 +111,7 @@ function renderEditor(profile) {
   currentProfile = profile;
   const contactBox = $('contact-fields');
   contactBox.replaceChildren(
-    ...CONTACT_FIELDS.map(([key, text]) => labeled(text, makeInput(`contact.${key}`, profile.contact[key]))),
+    ...CONTACT_FIELDS.map(([key, text, type]) => labeled(text, makeInput(`contact.${key}`, profile.contact[key], type))),
   );
   $('editor').querySelector('[name="summary"]').value = profile.summary || '';
   $('editor').querySelector('[name="skills"]').value = (profile.skills || []).join(', ');

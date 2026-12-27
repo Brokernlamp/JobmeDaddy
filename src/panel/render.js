@@ -382,8 +382,6 @@ function appHost(url) {
 }
 
 function recentBlock(apps, handlers) {
-  const block = el('div', '', 'block');
-  block.append(el('h3', 'Recent applications'));
   const list = el('ul', '', 'app-list');
   for (const app of apps.slice(0, RECENT_LIMIT)) {
     const row = el('li', '', 'app-row');
@@ -397,9 +395,20 @@ function recentBlock(apps, handlers) {
     row.append(head, statusSelect(app, handlers.setStatus));
     list.append(row);
   }
-  block.append(list);
-  if (apps.length > RECENT_LIMIT) block.append(el('p', `Showing the latest ${RECENT_LIMIT} of ${apps.length}.`, 'muted'));
-  return block;
+  return list;
+}
+
+/**
+ * The Recent tab: the latest applications with status and remove controls. Newest first.
+ * @param {object[]} apps Newest first.
+ */
+export function recentNodes(apps, handlers) {
+  if (!apps.length) {
+    return [el('p', 'No applications yet. On a job page, press "Mark as applied" after you submit, and it will show up here.', 'muted')];
+  }
+  const nodes = [recentBlock(apps, handlers)];
+  if (apps.length > RECENT_LIMIT) nodes.push(el('p', `Showing the latest ${RECENT_LIMIT} of ${apps.length}.`, 'muted'));
+  return nodes;
 }
 
 const APPLIED_PAGE_LIMIT = 10;
@@ -494,7 +503,7 @@ export function appliedJobsNodes(
  * @param {object} stats From selectionRate.
  * @param {object[]} apps Newest first.
  */
-export function resultsNodes(stats, apps, handlers) {
+export function resultsNodes(stats, apps) {
   if (!apps.length) {
     return [el('p', 'No applications tracked yet. On a job page, press "Mark as applied" after you submit. Your selection rate will show up here.', 'muted')];
   }
@@ -510,7 +519,7 @@ export function resultsNodes(stats, apps, handlers) {
   if (stats.decided < MIN_SAMPLE) {
     nodes.push(el('p', `The rate becomes useful after about ${MIN_SAMPLE} applications with a result.`, 'muted'));
   }
-  nodes.push(bandBlock(stats.bands), recentBlock(apps, handlers));
+  nodes.push(bandBlock(stats.bands));
   return nodes;
 }
 

@@ -1,4 +1,5 @@
 import { describeField, fieldLabel, isUsable, sanitizeDomContext } from './field-dom.js';
+import { DOB_LABEL_RE } from '../core/field-rules.js';
 
 const EXCLUDED_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password', 'captcha', 'search']);
 const CONTROL_SELECTOR =
@@ -45,9 +46,26 @@ export function isDropdownTrigger(el) {
   return false;
 }
 
+/**
+ * True for native date and month inputs, and for text inputs that open a calendar.
+ * Calendar widgets are often readonly, so the scanner keeps them and the date filler handles them.
+ */
+export function isDateInput(el) {
+  if (el?.tagName !== 'INPUT') return false;
+  const type = String(el.type || 'text').toLowerCase();
+  if (type === 'date' || type === 'month') return true;
+  if (type !== 'text') return false;
+  const placeholder = el.getAttribute?.('placeholder') || '';
+  if (/[dmy]{2}\W[dmy]{2}\W[dmy]{4}|yyyy\W?mm\W?dd/i.test(placeholder)) return true;
+  const popup = String(el.getAttribute?.('aria-haspopup') || '').toLowerCase();
+  if (popup === 'dialog' || popup === 'grid') return true;
+  if (/date-?picker|calendar/i.test(`${el.className || ''} ${el.id || ''} ${el.name || ''}`)) return true;
+  return DOB_LABEL_RE.test(fieldLabel(el, el.ownerDocument));
+}
+
 export function isVisibleControl(el) {
   if (!el || el.disabled || el.closest?.('jobmedaddy-panel')) return false;
-  if (el.readOnly && !isDropdownTrigger(el)) return false;
+  if (el.readOnly && !isDropdownTrigger(el) && !isDateInput(el)) return false;
   if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
   const style = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
   if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;

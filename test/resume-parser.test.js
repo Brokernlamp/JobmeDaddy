@@ -67,6 +67,25 @@ test('parses experience entries with title, company, dates and bullets', () => {
   assert.deepEqual(experience[1].bullets, ['Developed REST APIs in Python and Django']);
 });
 
+test('keeps one copy when extraction repeats a bullet line back to back', () => {
+  const profile = parseResumeText(
+    [
+      'Experience',
+      'Programmer Analyst',
+      'Cognizant Technology Solutions',
+      'Jan 2024 - Present',
+      'Current Position*: Programmer Analyst',
+      'Current Position*: Programmer Analyst',
+      'Led a team of 4 on AI delivery.',
+    ].join('\n'),
+    NOW,
+  );
+  assert.deepEqual(profile.experience[0].bullets, [
+    'Current Position*: Programmer Analyst',
+    'Led a team of 4 on AI delivery.',
+  ]);
+});
+
 test('splits a one-line "Title, Company Date" header', () => {
   const profile = parseResumeText(
     ['Experience', 'Software Engineer, Acme Inc. Jan 2020 – Present', '- Shipped things'].join('\n'),

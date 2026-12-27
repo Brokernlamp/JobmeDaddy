@@ -1,3 +1,4 @@
+import { jmdLog } from './debug-log.js';
 import { isPlaceholderOption, matchOption, normalizeOption } from '../core/options.js';
 import { queryAllDeep } from './form-scanner.js';
 
@@ -88,7 +89,9 @@ export function setTextValue(el, value) {
     const inserted = typeof doc.execCommand === 'function'
       ? doc.execCommand('insertText', false, value)
       : false;
-    if (!inserted) el.textContent = value;
+    // execCommand can report success yet leave old text such as a placeholder node behind. Replace it outright in that case.
+    const collapse = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+    if (!inserted || collapse(el.innerText || el.textContent) !== collapse(value)) el.textContent = value;
   } else {
     setNativeValue(el, value);
   }
@@ -131,17 +134,19 @@ export async function fillNativeMultiSelect(el, wantedValues) {
       selected.push(option.text);
     }
   }
+  const missing = wanted.filter((value) => !selected.some((text) => normalizeOption(text) === value));
+  if (missing.length) jmdLog('MULTI_SELECT_NOT_IN_LIST', `${el.id || el.name || 'select'} skipped: ${missing.join(', ')}`);
   dispatchInput(el);
   dispatchBlur(el);
   await waitForRender(el);
   const actual = [...el.selectedOptions].map((option) => normalizeOption(option.text));
-  const ok = wanted.every((value) => actual.includes(value));
+  const ok = selected.length > 0 && selected.every((text) => actual.includes(normalizeOption(text)));
   return ok
     ? { ok: true, value: selected.join(', ') }
-    : { ok: false, reason: 'Not every requested option was retained' };
+    : { ok: false, reason: selected.length ? 'The browser did not keep every selected option' : 'None of the values are in this list' };
 }
 
-function visible(node) {
+export function visible(node) {
   if (!node) return false;
   if (typeof node.getClientRects === 'function' && node.getClientRects().length === 0) return false;
   const style = node.ownerDocument?.defaultView?.getComputedStyle?.(node);
@@ -223,16 +228,6 @@ export function getVisibleOptions(el) {
     seenLabels.add(normalized);
     return true;
   });
-}
-
-function jmdLog(step, detail = '') {
-  const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
-  try {
-    console.debug(msg);
-    if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
-      window.postMessage({ source: 'jmd-debug', msg }, '*');
-    }
-  } catch {}
 }
 
 export async function waitForOptions(el, attempts = 24, delayMs = 45) {
@@ -352,6 +347,12 @@ export async function fillCustomDropdown(el, wanted) {
       options = await waitForOptions(el);
     }
   }
+  if (!options.length && !search) {
+    // Cascading lists (for example, states after a country) can fill in after the first click. Open it once more.
+    jmdLog('DROPDOWN_REOPEN', `${tagInfo} no options yet, clicking again`);
+    clickNode(el);
+    options = await waitForOptions(el);
+  }
   jmdLog('DROPDOWN_OPTIONS_FOUND', `${tagInfo} count=${options.length}`);
   if (!options.length) {
     try { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); } catch {}
@@ -372,11 +373,15 @@ export async function fillCustomDropdown(el, wanted) {
 
   const option = options[index];
   const optionText = String(option.innerText || option.textContent || '').trim();
-  clickNode(option);
-  jmdLog('DROPDOWN_CLICKED_OPTION', `${tagInfo} option="${optionText}"`);
-  const ok = await waitForDropdownCommit(el, wanted);
+  // A multi-select option that is already chosen would be toggled off by a click, so leave it as it is.
+  const alreadySelected = option.getAttribute?.('aria-selected') === 'true';
+  if (alreadySelected) jmdLog('DROPDOWN_ALREADY_SELECTED', `${tagInfo} option="${optionText}"`);
+  else clickNode(option);
+  jmdLog('DROPDOWN_CLICKED_OPTION', `${tagInfo} option="${optionText}" alreadySelected=${alreadySelected}`);
+  // Verify the option that was clicked. A typed search such as "Pune, MH" usually commits just "Pune".
+  const ok = await waitForDropdownCommit(el, optionText);
   jmdLog('DROPDOWN_VERIFY_COMMIT', `${tagInfo} ok=${ok}`);
   if (!ok) return { ok: false, reason: 'The custom dropdown did not verify the selected value' };
   dispatchBlur(el);
-  return { ok: true, value: wanted };
+  return { ok: true, value: optionText };
 }

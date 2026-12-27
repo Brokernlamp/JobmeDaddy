@@ -132,7 +132,7 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 8px 12px;
   background: var(--color-card);
@@ -370,6 +370,9 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .todo-success .todo-marker { background: #CCFBF1; color: #115E59; }
 .todo-failed .todo-marker { background: #FEE2E2; color: #991B1B; }
 .todo-needs_review .todo-marker { background: #FEF3C7; color: #92400E; }
+.todo-item.todo-needs_review { background: #FFF7ED; border-left: 3px solid #f97316; padding-left: 6px; border-radius: 4px; }
+.todo-item.todo-success { background: #F0FDF4; border-left: 3px solid #16a34a; padding-left: 6px; border-radius: 4px; }
+.todo-item.todo-failed { background: #FEF2F2; border-left: 3px solid #dc2626; padding-left: 6px; border-radius: 4px; }
 .todo-skipped .todo-marker { background: #E2E8F0; color: #475569; }
 .todo-spinner { flex: 0 0 18px; width: 18px; height: 18px; border: 2px solid #E2E8F0; border-top-color: var(--color-primary); border-radius: 50%; animation: spin 800ms linear infinite; }
 .todo-text { display: flex; flex-direction: column; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
@@ -466,6 +469,7 @@ export const PANEL_HTML = `
     <button class="tab-btn" type="button" role="tab" id="tab-btn-match" aria-controls="tab-panel-match" aria-selected="true" data-tab="match">Match</button>
     <button class="tab-btn" type="button" role="tab" id="tab-btn-outreach" aria-controls="tab-panel-outreach" aria-selected="false" data-tab="outreach">Outreach</button>
     <button class="tab-btn" type="button" role="tab" id="tab-btn-apply" aria-controls="tab-panel-apply" aria-selected="false" data-tab="apply">Apply</button>
+    <button class="tab-btn" type="button" role="tab" id="tab-btn-recent" aria-controls="tab-panel-recent" aria-selected="false" data-tab="recent">Recent</button>
     <button class="tab-btn" type="button" role="tab" id="tab-btn-memory" aria-controls="tab-panel-memory" aria-selected="false" data-tab="memory">Memory <span id="learned-badge" class="badge" hidden></span></button>
   </nav>
 
@@ -612,6 +616,13 @@ export const PANEL_HTML = `
       </div>
     </section>
 
+    <section id="tab-panel-recent" role="tabpanel" aria-labelledby="tab-btn-recent" hidden>
+      <div class="card" id="recent-card">
+        <h2>Recent applications</h2>
+        <div id="recent-apps"></div>
+      </div>
+    </section>
+
     <section id="tab-panel-memory" role="tabpanel" aria-labelledby="tab-btn-memory" hidden>
       <div class="card" id="applied-jobs-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
@@ -631,7 +642,6 @@ export const PANEL_HTML = `
     <p id="error" class="error" role="alert" hidden></p>
     <p id="autofill-hint" class="hint muted" hidden>Add your resume first. Autofill needs it.</p>
     <button class="primary" type="button" id="autofill" disabled>Autofill this application</button>
-    <button class="primary secondary" type="button" id="screen-autofill" disabled>AI screen autofill</button>
   </footer>
 </aside>
 `;

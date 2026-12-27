@@ -101,3 +101,9 @@ test('never fills legal agreements or terms checkboxes', () => {
 test('never fills hidden trap fields', () => {
   assert.deepEqual(classifyField({ label: '', name: 'honey-pot', type: 'text', tag: 'input' }), { kind: 'skip', reason: 'hidden trap field' });
 });
+
+test('fills date of birth from the profile, but still never fills SSN', () => {
+  assert.deepEqual(classifyField({ label: 'Date of birth', type: 'text', tag: 'input' }), { kind: 'profile', key: 'dateOfBirth' });
+  assert.equal(profileValue({ contact: { dateOfBirth: '1995-03-15' } }, 'dateOfBirth'), '1995-03-15');
+  assert.deepEqual(classifyField({ label: 'Social security number', type: 'text', tag: 'input' }), { kind: 'skip', reason: 'personal identifier' });
+});

@@ -11,12 +11,15 @@ const NEVER_FILL = [
   { re: /salary|compensation|pay expectation|desired pay|wage/i, reason: 'pay question' },
   { re: /hear about|how did you (hear|find)|referral source|where did you (hear|find)/i, reason: 'referral source' },
   { re: /criminal|convicted|felony/i, reason: 'legal question' },
-  { re: /date of birth|\bdob\b|social security|\bssn\b|national id/i, reason: 'personal identifier' },
+  { re: /social security|\bssn\b|national id/i, reason: 'personal identifier' },
   { re: /visa|sponsorship|work authori[sz]ation|authori[sz]ed to work|eligib(le|ility) to work/i, reason: 'work authorization' },
   { re: /password|captcha/i, reason: 'security field' },
   { re: /terms and conditions|privacy (policy|notice)|consent|agreement|attest|declaration/i, reason: 'legal agreement' },
   { re: /\bhoney[-_\s]*pot\b|\bhoneypot\b|hidden trap/i, reason: 'hidden trap field' },
 ];
+
+/** Date of birth labels. Also used to recognise calendar inputs that carry no other date hint. */
+export const DOB_LABEL_RE = /date of birth|\bdob\b|birth ?date|birthday/i;
 
 // Matched against normalized text (see normalizeLabel), so the anchors below see plain words, e.g. "first name".
 // Repeated sections (several "Company" or "School" fields) are handled by the autofill loop, not here.
@@ -42,6 +45,7 @@ export const PROFILE_RULES = [
   { key: 'field', re: /field of study|major|area of study/ },
   { key: 'graduationYear', re: /graduation year|year of graduation|grad(uation)? (date|year)/ },
   { key: 'yearsExperience', re: /\byears?( of)? experience\b|total experience|experience (years|level)\b/ },
+  { key: 'dateOfBirth', re: DOB_LABEL_RE },
   { key: 'skills', re: /\b(skills|technologies|technical expertise)\b/ },
 ];
 
@@ -132,6 +136,7 @@ export function profileValue(profile, key, index = 0) {
     website: contact.website,
     location: contact.location,
     address: contact.address,
+    dateOfBirth: contact.dateOfBirth,
     postalCode: contact.postalCode || contact.zip,
     state: contact.state,
     country: contact.country,

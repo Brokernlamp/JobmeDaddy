@@ -3,12 +3,13 @@ import { isFilterActive, DEFAULT_LISTING_FILTER } from '../core/listing-filter.j
 import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
+import { AUTOFILL_PROGRESS_SOURCE, mergeScreenPass } from '../core/autofill-report.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
 import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
 import { getActiveAiConfig, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
 import { confirmLearned, deleteLearned, editLearned, getLearnedFields } from '../shared/learned-store.js';
 import { deleteApplication, getApplications, recordApplied, updateApplicationStatus } from '../shared/applications-store.js';
-import { appliedJobsNodes, el, jobNodes, learnedNodes, listingNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
+import { appliedJobsNodes, el, jobNodes, learnedNodes, listingNodes, recentNodes, reportNodes, resultsNodes, scoreNodes, skillGapNodes, trackerNodes } from './render.js';
 import { PANEL_CSS, PANEL_HTML } from './panel-template.js';
 
 const HOST_TAG = 'jobmedaddy-panel';
@@ -73,6 +74,24 @@ export function createPanel() {
     $('fill-report').hidden = applicationTodo.length === 0;
     updateApplyCard();
   }
+
+  // Frames post their checklist while autofill runs. Each row takes the new status as soon as its field is filled.
+  let autofillRunning = false;
+  function mergeLiveTodo(items) {
+    const next = [...applicationTodo];
+    for (const item of items) {
+      const index = next.findIndex((entry) => entry.label === item.label);
+      if (index >= 0) next[index] = { ...next[index], status: item.status, reason: item.reason };
+      else next.push(item);
+    }
+    renderApplicationTodo(next, true);
+  }
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!autofillRunning || data?.source !== AUTOFILL_PROGRESS_SOURCE || !Array.isArray(data.todo)) return;
+    mergeLiveTodo(data.todo);
+  });
+
 
   // The score also shows on the tab, so it stays visible while the panel is tucked away.
   function setTabScore(score) {
@@ -142,7 +161,8 @@ export function createPanel() {
     $('tracker').replaceChildren(...trackerNodes({ job, result, tracked, history }, trackerHandlers));
     $('tracker').hidden = !job;
     updateApplyCard();
-    $('results').replaceChildren(...resultsNodes(selectionRate(apps), apps, trackerHandlers));
+    $('results').replaceChildren(...resultsNodes(selectionRate(apps), apps));
+    $('recent-apps').replaceChildren(...recentNodes(apps, trackerHandlers));
 
     const countEl = $('applied-jobs-count');
     countEl.textContent = String(apps.length);
@@ -205,7 +225,6 @@ export function createPanel() {
         : `${providerName}: not configured`;
       $('configure-ai').textContent = aiConfig.apiKey ? 'Change API key' : 'Set API key';
       $('autofill').disabled = !profile;
-      $('screen-autofill').disabled = !profile;
       $('autofill-hint').hidden = !!profile;
       $('rank').disabled = !profile;
       listingFilter = await getListingFilter();
@@ -406,9 +425,24 @@ export function createPanel() {
     });
     renderApplicationTodo(busyTodo, true);
     setError('');
+    autofillRunning = true;
     try {
       button.textContent = 'Filling & verifying...';
-      const { report } = await send({ type: 'AUTOFILL' });
+      const { report: domReport } = await send({ type: 'AUTOFILL' });
+      let report = domReport;
+      // The AI screen pass only runs when fields are still open and an API key is set. It skips fields that already have a value.
+      const unresolved = domReport.failed.length + domReport.needsReview.length;
+      const aiConfig = await getActiveAiConfig();
+      if (unresolved && aiConfig.apiKey) {
+        button.textContent = 'AI is reading the screen...';
+        setStatus('Some fields are still open. Sharing the visible page with the AI to fill them.');
+        try {
+          const { report: screenReport } = await send({ type: 'SCREEN_AUTOFILL' });
+          report = mergeScreenPass(domReport, screenReport);
+        } catch (error) {
+          setError(`Some fields are still open. The AI screen pass did not finish: ${error.message}`);
+        }
+      }
       setStatus(
         report.aiUsed
           ? `Verification complete. AI helped with ${report.aiCount || 1} unresolved field(s).`
@@ -423,32 +457,8 @@ export function createPanel() {
     } catch (error) {
       setError(error.message);
     } finally {
+      autofillRunning = false;
       button.textContent = AUTOFILL_LABEL;
-      button.disabled = false;
-      setStatus('');
-    }
-  }
-
-  const SCREEN_AUTOFILL_LABEL = 'AI screen autofill';
-
-  // Sends the visible tab to Gemini. The AI picks the fields, and the content script fills them.
-  async function onScreenAutofill() {
-    const button = $('screen-autofill');
-    button.disabled = true;
-    button.textContent = 'AI is reading the screen...';
-    setStatus('Sharing the visible page with the AI. It fills only what it can see.');
-    setError('');
-    try {
-      const { report } = await send({ type: 'SCREEN_AUTOFILL' });
-      $('fill-report').replaceChildren(...reportNodes(report));
-      $('fill-report').hidden = false;
-      updateApplyCard();
-      setActiveTab('apply');
-      $('fill-report').scrollIntoView({ block: 'start', behavior: 'smooth' });
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      button.textContent = SCREEN_AUTOFILL_LABEL;
       button.disabled = false;
       setStatus('');
     }
@@ -692,7 +702,6 @@ export function createPanel() {
     }
   });
   $('autofill').addEventListener('click', onAutofill);
-  $('screen-autofill').addEventListener('click', onScreenAutofill);
   $('rank').addEventListener('click', () => runListings(!ranked.sorted));
   $('filter-min').addEventListener('change', onFilterChange);
   $('filter-mode').addEventListener('change', onFilterChange);

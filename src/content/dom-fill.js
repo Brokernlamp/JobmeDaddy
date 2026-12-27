@@ -5,9 +5,13 @@ import { draftWhyUs } from '../core/draft.js';
 import { latestQuestion } from '../core/chat.js';
 import { findLearnedValue } from '../core/learned.js';
 import { isPlaceholderOption, matchOption } from '../core/options.js';
+import { parseIsoDate } from '../core/form-date.js';
+import { jmdLog } from './debug-log.js';
+import { clearFieldHighlights, highlightLabel, rememberControl } from './field-highlight.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
 import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
-import { isDropdownTrigger, isVisibleControl, scanApplicationControls } from './form-scanner.js';
+import { isDateInput, isDropdownTrigger, isVisibleControl, scanApplicationControls } from './form-scanner.js';
+import { fillDateField } from './date-fill.js';
 import {
   clickNode,
   dispatchBlur,
@@ -25,8 +29,11 @@ import {
   addNeedsReview,
   addSkipped,
   addSuccess,
+  AUTOFILL_PROGRESS_SOURCE,
   createAutofillReport,
   initializeTodo,
+  onTodoChange,
+  settleTodo,
   setTodoStatus,
 } from '../core/autofill-report.js';
 import {
@@ -63,20 +70,26 @@ export function setValue(el, value) {
   dispatchBlur(el);
 }
 
-function jmdLog(step, detail = '') {
-  const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
-  try {
-    console.debug(msg);
-    if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
-      window.postMessage({ source: 'jmd-debug', msg }, '*');
-    }
-  } catch {}
+function controlName(el, label = '') {
+  const id = el?.id ? `#${el.id}` : '';
+  const name = el?.name ? ` name=${el.name}` : '';
+  return `"${label || el?.name || el?.id || el?.tagName}" [${el?.tagName?.toLowerCase()}${id}${name}]`;
 }
 
-/** Applies a value using the control type and verifies the result. */
+/** Applies a value using the control type and verifies the result. Logs the outcome for each control. */
 export async function applyValue(el, wanted) {
-  jmdLog('APPLY_VALUE', `${el?.tagName}#${el?.id || el?.name || '?'} wanted="${String(wanted || '').slice(0, 60)}"`);
+  jmdLog('APPLY_VALUE', `${controlName(el)} wanted="${String(wanted || '').slice(0, 60)}"`);
+  const result = await applyValueToControl(el, wanted);
+  jmdLog('APPLY_RESULT', `${controlName(el)} ok=${result.ok}${result.reason ? ` reason="${result.reason}"` : ''}`);
+  return result;
+}
+
+async function applyValueToControl(el, wanted) {
   if (!wanted) return { ok: false, reason: 'The profile has no value for this field' };
+  if (isDateInput(el)) {
+    if (parseIsoDate(wanted)) return fillDateField(el, String(wanted).trim());
+    if (el.readOnly && !isDropdownTrigger(el)) return { ok: false, reason: 'This date picker needs a full date (YYYY-MM-DD)' };
+  }
   if (el.tagName === 'SELECT') {
     if (el.multiple) {
       const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
@@ -94,14 +107,14 @@ export async function applyValue(el, wanted) {
       (typeof el.className === 'string' && el.className.includes('multiple'));
     if (isMultiCustom) {
       const values = String(wanted).split(/[,;|]+/).map((value) => value.trim()).filter(Boolean);
-      let allOk = true;
+      let matched = 0;
       let lastReason = '';
       for (const value of values) {
         const result = await fillCustomDropdown(el, value);
-        allOk = allOk && result.ok;
-        if (!result.ok) lastReason = result.reason;
+        if (result.ok) matched += 1;
+        else lastReason = result.reason;
       }
-      return allOk ? { ok: true, value: wanted } : { ok: false, reason: lastReason };
+      return matched ? { ok: true, value: wanted } : { ok: false, reason: lastReason || 'None of the values are in this list' };
     }
     return fillCustomDropdown(el, wanted);
   }
@@ -182,7 +195,9 @@ async function answerChats(doc, { profile, job, report }) {
       addNeedsReview(report, 'Chat question', 'Chat question not found');
       continue;
     }
+    rememberControl(question, box);
     setTodoStatus(report, question, 'filling');
+    jmdLog('CHAT_BOX', `question="${String(question).slice(0, 80)}"`);
     // Chat boxes are free text, so the box is treated as a textarea for essay questions.
     const decision = classifyField({ label: question, tag: 'textarea' });
     if (decision?.kind === 'skip') {
@@ -225,7 +240,9 @@ async function reviewChoiceGroups(doc, profile, job, report, learned = [], aiJob
   for (const members of groups.values()) {
     const first = members[0];
     const question = (first.type === 'radio' ? groupQuestion(first, doc) || fieldLabel(first, doc) : fieldLabel(first, doc) || groupQuestion(first, doc));
+    rememberControl(question || first.name || 'Choice', first);
     setTodoStatus(report, question || first.name || 'Choice', 'filling');
+    jmdLog('CHOICE_GROUP', `"${question || first.name || 'Choice'}" type=${first.type} options=${members.length}`);
     if (members.some((el) => el.checked)) {
       addSuccess(report, question || first.name || 'Choice', 'ALREADY_FILLED');
       continue;
@@ -441,6 +458,7 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
   for (const field of fields) {
     if (!answers[field.id]) unresolved.push(field);
   }
+  jmdLog('AI_CACHE', `${cachedIds.size} reused, ${unresolved.length} need an answer`);
 
   const lowConfidenceIds = new Set();
   let aiError = '';
@@ -486,6 +504,7 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
 
   const stillUnresolved = unresolved.filter((field) => !answers[field.id] && !lowConfidenceIds.has(field.id));
   if (stillUnresolved.length && globalThis.chrome?.runtime?.sendMessage) {
+    jmdLog('AI_SERVICE', `asking the AI service for ${stillUnresolved.length} field(s)`);
     try {
       for (const batch of groupAwareBatches(stillUnresolved, 20)) {
         const response = await chrome.runtime.sendMessage({
@@ -527,6 +546,7 @@ async function requestAiAnswers(profile, job, jobs, report, learned = []) {
   const verifiedAnswers = [];
   for (const jobItem of usable) {
     const answer = answers[jobItem.id];
+    jmdLog('AI_ANSWER', `"${jobItem.label}" ${answer ? `answer="${String(answer).slice(0, 60)}"` : 'no trusted answer'}${lowConfidenceIds.has(jobItem.id) ? ' (low confidence)' : ''}`);
     if (!answer) {
       const reason = lowConfidenceIds.has(jobItem.id)
         ? 'AI answer had low confidence and needs your review'
@@ -627,6 +647,7 @@ async function expandRepeatableSections(doc, profile = {}) {
       const beforeCount = scanApplicationControls(doc).length;
       clickNode(el);
       clickedTargets[kind] += 1;
+      jmdLog('REPEAT_SECTION', `clicked ${kind} add button ${clickedTargets[kind]}/${needed}`);
       clicks += 1;
       clickedThisRound = true;
       await sleep(250);
@@ -642,11 +663,35 @@ async function expandRepeatableSections(doc, profile = {}) {
   return clicks;
 }
 
+/** Profile keys that the AI must never guess. When the profile is empty, the field goes to review with this hint. */
+const OPTIONS_FIELD_HINTS = {
+  dateOfBirth: 'Add your date of birth in Options to fill this',
+  state: 'Add your state or region in Options to fill this',
+};
+
+/** Sends the checklist to the top page so the panel can update each row as its field is filled. Only labels and statuses are sent, never values. */
+function publishTodoProgress(todo) {
+  const items = (todo || []).map(({ label, type, status, reason }) => ({ label, type, status, reason }));
+  try {
+    (window.top || window).postMessage({ source: AUTOFILL_PROGRESS_SOURCE, todo: items }, '*');
+  } catch {}
+}
+
 export async function autofillDocument(doc, { profile, resumeFile, job, learned = [] }) {
   profile = profile && typeof profile === 'object' ? profile : {};
   await expandRepeatableSections(doc, profile);
   const report = createAutofillReport();
   initializeTodo(report, scanAutofillTodo(doc));
+  jmdLog('AUTOFILL_START', `${doc.location?.href || 'frame'} checklist=${report.todo.length} items`);
+  clearFieldHighlights();
+  onTodoChange((todo, changed) => {
+    if (changed) {
+      jmdLog('ELEMENT_STATUS', `"${changed.label}" -> ${changed.status}${changed.reason ? ` (${changed.reason})` : ''}`);
+      highlightLabel(changed.label, changed.status);
+    }
+    publishTodoProgress(todo);
+  });
+  publishTodoProgress(report.todo);
   const repeatIndices = new Map();
   const processed = new WeakSet();
   const queuedChoiceGroups = new WeakSet();
@@ -661,9 +706,11 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     const field = entry.field;
     const label = field.label || field.name || field.tag;
-    jmdLog('PROCESS_CONTROL', `"${label}" (${todoType(el)})`);
+    jmdLog('PROCESS_CONTROL', `${controlName(el, label)} type=${todoType(el)}`);
+    rememberControl(label, el);
     setTodoStatus(report, label, 'filling');
     const decision = classifyField(field);
+    jmdLog('RULE_MATCH', `${controlName(el, label)} -> ${decision ? JSON.stringify(decision) : 'no profile rule'}`);
 
     async function addOptionContext(aiField) {
       if (el.tagName === 'SELECT') {
@@ -684,6 +731,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     if (isLearnable(el)) {
       const hit = findLearnedValue(learned, fieldFingerprint(el));
       if (hit) {
+        jmdLog('LEARNED_MATCH', `${controlName(el, label)} id=${hit.id} value="${String(hit.value).slice(0, 60)}"`);
         const result = await applyValue(el, hit.value);
         if (result.ok) {
           addSuccess(report, label);
@@ -703,6 +751,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     }
 
     if (!decision) {
+      jmdLog('AI_QUEUED', `${controlName(el, label)} no profile rule, waiting for AI batch`);
       const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
@@ -715,12 +764,17 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     }
 
     if (decision.kind === 'resume') {
+      jmdLog('RESUME_FIELD', `${controlName(el, label)} resumeFile=${Boolean(resumeFile)} alreadyAttached=${resumeAttached}`);
       if (resumeFile && !resumeAttached) {
         attachFile(el, resumeFile);
         resumeAttached = true;
-        addSuccess(report, 'Resume');
+        addSuccess(report, label);
+      } else if (resumeAttached) {
+        addSkipped(report, label, 'Resume already attached to another field');
       } else if (!resumeFile && field.required) {
         addNeedsReview(report, label, 'Resume not uploaded');
+      } else {
+        addSkipped(report, label, 'No resume saved in JobMeDaddy');
       }
       return;
     }
@@ -744,7 +798,13 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const repeatIndex = repeated ? (repeatIndices.get(key) || 0) : 0;
     if (repeated) repeatIndices.set(key, repeatIndex + 1);
     const value = profileValue(profile, key, repeatIndex);
+    jmdLog('PROFILE_KEY', `${controlName(el, label)} key=${key}${repeated ? ` entry=${repeatIndex}` : ''} value="${String(value).slice(0, 60)}"`);
+    if (!value && OPTIONS_FIELD_HINTS[key]) {
+      addNeedsReview(report, label, OPTIONS_FIELD_HINTS[key]);
+      return;
+    }
     if (!value) {
+      jmdLog('AI_QUEUED', `${controlName(el, label)} profile has no ${key}, waiting for AI batch`);
       const aiField = await addOptionContext({ ...field });
       aiJobs.push({
         id: `field-${aiJobs.length + 1}`,
@@ -767,6 +827,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const processQueue = async () => {
       while (aiJobs.length) {
         const batch = aiJobs.splice(0, 20);
+        jmdLog('AI_BATCH', `${batch.length} field(s): ${batch.map((jobItem) => `"${jobItem.label}"`).join(', ').slice(0, 300)}`);
+        for (const jobItem of batch) setTodoStatus(report, jobItem.label, 'filling');
         try {
           await requestAiAnswers(profile, job, batch, report, learned);
         } catch (error) {
@@ -811,6 +873,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       return /\b(add another)\b/i.test(text);
     });
     if (!button) break;
+    jmdLog('ADD_SECTION', `clicked "${String(button.innerText || button.textContent || '').trim().slice(0, 40)}"`);
     clickNode(button);
     await sleep(300);
     for (const entry of scanApplicationControls(doc)) {
@@ -832,6 +895,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const nextButton = findSafeNextButton(doc);
     if (!nextButton) break;
     clickNode(nextButton);
+    jmdLog('NEXT_PAGE', `clicked "${String(nextButton.innerText || nextButton.textContent || nextButton.value || '').trim().slice(0, 40)}"`);
     await sleep(900);
 
     const entries = scanApplicationControls(doc);
@@ -877,6 +941,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       if (stopped) return;
       if (observerTimer) clearTimeout(observerTimer);
       observerTimer = setTimeout(async () => {
+        jmdLog('LATE_FIELDS_SCAN', 'page changed after autofill, checking new fields');
         for (const entry of scanApplicationControls(doc)) {
           await processControl(entry);
         }
@@ -888,5 +953,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
     setTimeout(stopObserver, 10000);
   }
+  settleTodo(report);
+  publishTodoProgress(report.todo);
+  jmdLog('AUTOFILL_END', `${doc.location?.href || 'frame'} success=${report.success.length} failed=${report.failed.length} review=${report.needsReview.length} skipped=${report.skipped.length}`);
   return report;
 }

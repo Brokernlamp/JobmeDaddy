@@ -268,6 +268,11 @@ function bulletsOrLines(lines) {
   return lines.map(stripBullet).filter(Boolean);
 }
 
+// PDF and DOCX text extraction can repeat a line back to back. Keep only one copy.
+function dedupeAdjacent(items) {
+  return items.filter((item, index) => index === 0 || item !== items[index - 1]);
+}
+
 /**
  * Parses resume plain text into a structured profile.
  * @param {string} text Resume text with one line per visual line.
@@ -297,7 +302,7 @@ export function parseResumeText(text, now = new Date()) {
     version: 1,
     contact,
     summary,
-    experience: experience.map(({ range, ...entry }) => ({ ...entry, bullets: entry.bullets.filter(Boolean) })),
+    experience: experience.map(({ range, ...entry }) => ({ ...entry, bullets: dedupeAdjacent(entry.bullets.filter(Boolean)) })),
     education: parseEducation(sections.education || []),
     skills,
     certifications,
