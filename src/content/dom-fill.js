@@ -67,8 +67,8 @@ function jmdLog(step, detail = '') {
   const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
   try {
     console.debug(msg);
-    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('jmd-debug', { detail: msg }));
+    if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
+      window.postMessage({ source: 'jmd-debug', msg }, '*');
     }
   } catch {}
 }

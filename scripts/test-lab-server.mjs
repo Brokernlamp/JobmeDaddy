@@ -287,8 +287,8 @@ const HTML = `<!DOCTYPE html>
       logEl.prepend(div);
     }
 
-    window.addEventListener('jmd-debug', (e) => {
-      if (e?.detail) log(e.detail);
+    window.addEventListener('message', (e) => {
+      if (e?.data?.source === 'jmd-debug' && e.data.msg) log(e.data.msg);
     });
 
     // Track all input/change/click events on form controls

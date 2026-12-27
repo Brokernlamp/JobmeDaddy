@@ -229,8 +229,8 @@ function jmdLog(step, detail = '') {
   const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
   try {
     console.debug(msg);
-    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('jmd-debug', { detail: msg }));
+    if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
+      window.postMessage({ source: 'jmd-debug', msg }, '*');
     }
   } catch {}
 }
@@ -343,7 +343,15 @@ export async function fillCustomDropdown(el, wanted) {
     } catch {}
   }
 
-  const options = await waitForOptions(el);
+  let options = await waitForOptions(el);
+  if (!options.length && search && String(wanted).includes(',')) {
+    const shortQuery = String(wanted).split(',')[0].trim();
+    if (shortQuery.length >= 2) {
+      jmdLog('DROPDOWN_RETRY_SHORT_QUERY', `${tagInfo} query="${shortQuery}"`);
+      setTextValue(search, shortQuery);
+      options = await waitForOptions(el);
+    }
+  }
   jmdLog('DROPDOWN_OPTIONS_FOUND', `${tagInfo} count=${options.length}`);
   if (!options.length) {
     try { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); } catch {}
