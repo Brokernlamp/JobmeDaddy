@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.js",
+    "test-lab": "node scripts/test-lab-server.mjs",
     "release": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
