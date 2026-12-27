@@ -63,8 +63,19 @@ export function setValue(el, value) {
   dispatchBlur(el);
 }
 
+function jmdLog(step, detail = '') {
+  const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
+  try {
+    console.debug(msg);
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('jmd-debug', { detail: msg }));
+    }
+  } catch {}
+}
+
 /** Applies a value using the control type and verifies the result. */
 export async function applyValue(el, wanted) {
+  jmdLog('APPLY_VALUE', `${el?.tagName}#${el?.id || el?.name || '?'} wanted="${String(wanted || '').slice(0, 60)}"`);
   if (!wanted) return { ok: false, reason: 'The profile has no value for this field' };
   if (el.tagName === 'SELECT') {
     if (el.multiple) {
@@ -650,6 +661,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     const field = entry.field;
     const label = field.label || field.name || field.tag;
+    jmdLog('PROCESS_CONTROL', `"${label}" (${todoType(el)})`);
     setTodoStatus(report, label, 'filling');
     const decision = classifyField(field);
 

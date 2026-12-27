@@ -287,6 +287,10 @@ const HTML = `<!DOCTYPE html>
       logEl.prepend(div);
     }
 
+    window.addEventListener('jmd-debug', (e) => {
+      if (e?.detail) log(e.detail);
+    });
+
     // Track all input/change/click events on form controls
     document.getElementById('app-form').addEventListener('input', (e) => {
       const t = e.target;

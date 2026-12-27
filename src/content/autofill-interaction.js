@@ -225,7 +225,17 @@ export function getVisibleOptions(el) {
   });
 }
 
-export async function waitForOptions(el, attempts = 20, delayMs = 35) {
+function jmdLog(step, detail = '') {
+  const msg = detail ? `[JMD] ${step}: ${detail}` : `[JMD] ${step}`;
+  try {
+    console.debug(msg);
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('jmd-debug', { detail: msg }));
+    }
+  } catch {}
+}
+
+export async function waitForOptions(el, attempts = 24, delayMs = 45) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const options = getVisibleOptions(el);
     if (options.length) return options;
@@ -236,12 +246,15 @@ export async function waitForOptions(el, attempts = 20, delayMs = 35) {
 
 export async function inspectCustomDropdownOptions(el) {
   if (!el) return [];
+  const tagInfo = `${el.tagName}#${el.id || el.name || '?'}`;
   let options = getVisibleOptions(el);
   let openedByUs = false;
+  jmdLog('DROPDOWN_INSPECT_START', `${tagInfo} initialVisible=${options.length}`);
   if (!options.length) {
     clickNode(el);
     openedByUs = true;
-    options = await waitForOptions(el);
+    options = await waitForOptions(el, 8, 45);
+    jmdLog('DROPDOWN_INSPECT_OPENED', `${tagInfo} found=${options.length}`);
   }
 
   const labels = [...new Set(
@@ -255,6 +268,11 @@ export async function inspectCustomDropdownOptions(el) {
       const KeyboardEventCtor = el.ownerDocument?.defaultView?.KeyboardEvent || globalThis.KeyboardEvent;
       if (KeyboardEventCtor) {
         el.dispatchEvent(new KeyboardEventCtor('keydown', { bubbles: true, key: 'Escape' }));
+      }
+      await sleep(25);
+      if (getVisibleOptions(el).length > 0) {
+        clickNode(el);
+        jmdLog('DROPDOWN_INSPECT_TOGGLE_CLOSE', tagInfo);
       }
     } catch {}
   }
@@ -294,32 +312,42 @@ async function waitForDropdownCommit(el, wanted, timeoutMs = 1200, delayMs = 50)
 
 export async function fillCustomDropdown(el, wanted) {
   if (!el || !wanted) return { ok: false, reason: 'Missing dropdown or profile value' };
+  const tagInfo = `${el.tagName}#${el.id || el.name || '?'}`;
+  jmdLog('DROPDOWN_FILL_START', `${tagInfo} wanted="${wanted}"`);
   el.focus?.();
-  clickNode(el);
-  await sleep(35);
+  if (getVisibleOptions(el).length === 0) {
+    clickNode(el);
+    jmdLog('DROPDOWN_CLICKED_TRIGGER', tagInfo);
+    await sleep(35);
+  } else {
+    jmdLog('DROPDOWN_ALREADY_OPEN', tagInfo);
+  }
 
   let search = null;
-  if (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+  if (el.isContentEditable || ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly)) {
     search = el;
-  } else {
+  } else if (el.tagName !== 'INPUT') {
     const scope = optionScope(el);
     search = queryAllDeep(
       scope,
-      'input:not([disabled]):not([type="hidden"]), [role="searchbox"]:not([aria-disabled="true"]), [contenteditable="true"]',
+      'input:not([disabled]):not([readonly]):not([type="hidden"]), [role="searchbox"]:not([aria-disabled="true"]), [contenteditable="true"]',
     ).find(visible) || null;
   }
 
   if (search) {
+    jmdLog('DROPDOWN_TYPE_SEARCH', `${tagInfo} query="${wanted}"`);
     setTextValue(search, wanted);
-  } else if (el.tagName !== 'BUTTON') {
+  } else if (el.tagName !== 'BUTTON' && !el.readOnly) {
     try {
       el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a', ctrlKey: true }));
     } catch {}
   }
 
   const options = await waitForOptions(el);
+  jmdLog('DROPDOWN_OPTIONS_FOUND', `${tagInfo} count=${options.length}`);
   if (!options.length) {
     try { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); } catch {}
+    jmdLog('DROPDOWN_FAIL', `${tagInfo} No visible dropdown suggestions loaded`);
     return { ok: false, reason: 'No visible dropdown suggestions loaded' };
   }
 
@@ -327,14 +355,19 @@ export async function fillCustomDropdown(el, wanted) {
     text: node.innerText || node.textContent || '',
     value: node.getAttribute?.('value') || node.getAttribute?.('data-value') || '',
   })), wanted);
+  jmdLog('DROPDOWN_MATCH_RESULT', `${tagInfo} index=${index} wanted="${wanted}"`);
   if (index < 0) {
     try { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); } catch {}
+    jmdLog('DROPDOWN_FAIL', `${tagInfo} No safe matching dropdown option found`);
     return { ok: false, reason: 'No safe matching dropdown option found' };
   }
 
   const option = options[index];
+  const optionText = String(option.innerText || option.textContent || '').trim();
   clickNode(option);
+  jmdLog('DROPDOWN_CLICKED_OPTION', `${tagInfo} option="${optionText}"`);
   const ok = await waitForDropdownCommit(el, wanted);
+  jmdLog('DROPDOWN_VERIFY_COMMIT', `${tagInfo} ok=${ok}`);
   if (!ok) return { ok: false, reason: 'The custom dropdown did not verify the selected value' };
   dispatchBlur(el);
   return { ok: true, value: wanted };
