@@ -522,14 +522,14 @@ export function createPanel() {
         cList.className = 'app-list';
         for (const item of contacts) {
           const row = document.createElement('li');
-          row.className = 'app-row';
-          const titleWrap = document.createElement('label');
-          titleWrap.style.cssText = 'display:flex;align-items:flex-start;gap:8px;cursor:pointer;';
+          row.className = 'contact-card';
+          const head = document.createElement('div');
+          head.className = 'contact-head';
           const check = document.createElement('input');
           check.type = 'checkbox';
           check.checked = true;
           check.dataset.contactSelect = 'true';
-          check.style.marginTop = '3px';
+          check.setAttribute('aria-label', `Select ${item.author}`);
           item._selected = true;
           check.addEventListener('change', () => {
             item._selected = check.checked;
@@ -540,13 +540,14 @@ export function createPanel() {
             $('bulk-send-whatsapp').textContent = `Bulk WhatsApp (${selPhones})`;
             $('bulk-send-whatsapp').disabled = selPhones === 0;
           });
-          const title = el('div', `${item.author}${item.matchScore != null ? ` · ${item.matchScore}%` : ''}`, 'app-title');
-          title.append(el('p', item.roleTitle, 'muted'));
-          titleWrap.append(check, title);
-          row.append(titleWrap);
+          const name = el('div', item.author || 'Unknown contact', 'contact-name');
+          name.append(el('p', item.roleTitle || 'Hiring post', 'contact-role'));
+          head.append(check, name);
+          if (item.matchScore != null) head.append(el('span', `${item.matchScore}% match`, 'match-badge'));
+          row.append(head);
 
           const actions = document.createElement('div');
-          actions.className = 'learned-actions';
+          actions.className = 'contact-actions';
           const draft = buildOutreachDraft({ profile });
 
           for (const email of item.emails) {
@@ -626,7 +627,7 @@ export function createPanel() {
           row.append(actions);
           cList.append(row);
         }
-        contactsBox.replaceChildren(el('p', `${contacts.length} contact post(s) found on this page.`, 'muted'), cList);
+        contactsBox.replaceChildren(el('p', `${contacts.length} contact post(s) found on this page.`, 'count-line'), cList);
       }
       const container = $('outreach-logs');
       if (logs.length === 0) {

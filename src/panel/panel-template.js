@@ -427,6 +427,20 @@ h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--color-m
 .app-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .app-title { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .app-title p { margin: 2px 0 0; font-size: 12px; font-weight: 400; }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.section-head h2 { margin: 0; }
+.scroll-hint { margin: 0 0 10px; padding: 8px 10px; font-size: 12px; line-height: 1.4; color: #134E4A; background: #F0FDFA; border: 1px dashed #99F6E4; border-radius: 8px; }
+.bulk-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.bulk-bar button { min-height: 36px; padding: 8px 10px; font-size: 12px; }
+.contact-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 8px; border: 1px solid #CBD5E1; border-radius: 10px; background: #FFFFFF; }
+.contact-head { display: flex; align-items: flex-start; gap: 8px; }
+.contact-head input { margin-top: 3px; }
+.contact-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.contact-role { margin: 2px 0 0; font-size: 12px; font-weight: 400; color: #475569; overflow-wrap: anywhere; }
+.match-badge { flex-shrink: 0; padding: 2px 8px; font-size: 11px; font-weight: 700; border-radius: 999px; background: #CCFBF1; color: #0F766E; }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.contact-actions button { font-size: 12px; }
+.count-line { margin: 0 0 8px; font-size: 12px; color: #475569; }
 .app-link { color: var(--color-fg); text-decoration: none; }
 .app-link:hover { color: var(--color-primary); text-decoration: underline; }
 .applied-controls { display: grid; gap: 8px; margin-bottom: 8px; }
@@ -581,15 +595,18 @@ export const PANEL_HTML = `
       </div>
 
       <div class="card" id="page-contacts-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-          <h2 style="margin:0;">Contacts on This Page</h2>
+        <div class="section-head">
+          <h2>Contacts on This Page</h2>
           <button class="small" type="button" id="refresh-contacts">Load &amp; Scan Page</button>
         </div>
-        <div id="bulk-outreach-bar" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;" hidden>
-          <button class="primary" type="button" id="bulk-send-email" style="min-height:36px;padding:8px 10px;font-size:12px;">Bulk Email (0)</button>
-          <button class="primary secondary" type="button" id="bulk-send-whatsapp" style="min-height:36px;padding:8px 10px;font-size:12px;">Bulk WhatsApp (0)</button>
+        <p class="scroll-hint" id="scroll-hint">
+          Scroll the LinkedIn page to load more contacts, then press <strong>Load &amp; Scan Page</strong>.
+        </p>
+        <div id="bulk-outreach-bar" class="bulk-bar" hidden>
+          <button class="primary" type="button" id="bulk-send-email">Bulk Email (0)</button>
+          <button class="primary secondary" type="button" id="bulk-send-whatsapp">Bulk WhatsApp (0)</button>
         </div>
-        <p id="bulk-outreach-status" class="muted" style="margin:0 0 8px;font-size:12px;" role="status" hidden></p>
+        <p id="bulk-outreach-status" class="muted" role="status" hidden></p>
         <div id="page-contacts"></div>
       </div>
 
