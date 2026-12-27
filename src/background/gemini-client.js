@@ -18,7 +18,7 @@ import { buildScreenAutofillPrompt, parseScreenAutofillPlan } from '../core/scre
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_MODEL = 'nvidia/nemotron-nano-12b-v2-vl:free';
+const OPENROUTER_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 
 function formatGeminiError(error) {
   const status = Number(error?.status) || 0;
