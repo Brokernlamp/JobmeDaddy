@@ -13,6 +13,7 @@ import {
   cacheVerifiedAutofillAnswers,
   deleteAutofillAiCacheEntries,
   generateLinkedInQueries,
+  planAgentActions,
   planScreenAutofillStep,
   resolveAutofillField,
   resolveAutofillFields,
@@ -143,6 +144,15 @@ async function handle(message, sender) {
       profile: message.profile,
       job: message.job,
       field: message.field,
+      learned: message.learned,
+    });
+  }
+
+  if (message.type === 'AI_AGENT_PLAN') {
+    return planAgentActions({
+      observation: message.observation,
+      profile: message.profile,
+      job: message.job,
       learned: message.learned,
     });
   }

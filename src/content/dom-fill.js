@@ -1,6 +1,6 @@
 import { classifyField, profileValue, REPEATABLE_KEYS } from '../core/field-rules.js';
 import { classifyAddSectionButton } from '../core/repeatable-sections.js';
-import { runAgenticLoop } from './agent-runner.js';
+import { runAgenticLoop, runVerifierAgent } from './agent-runner.js';
 import { draftWhyUs } from '../core/draft.js';
 import { latestQuestion } from '../core/chat.js';
 import { findLearnedValue } from '../core/learned.js';
@@ -809,7 +809,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   await answerChats(doc, { profile, job, report });
   await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
   await flushAiJobs();
-  await runAgenticLoop(doc, { profile, job });
+  await runAgenticLoop(doc, { profile, job, learned, report });
+  await runVerifierAgent(doc, { profile, job, learned, report });
 
   // Application wizards reveal a new page after Next/Continue/Save-and-Continue.
   // This stops at Submit/Apply/Finish and never advances beyond six bounded pages.
@@ -848,7 +849,8 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   await answerChats(doc, { profile, job, report });
   await reviewChoiceGroups(doc, profile, job, report, learned, aiJobs, queuedChoiceGroups);
   await flushAiJobs();
-  await runAgenticLoop(doc, { profile, job });
+  await runAgenticLoop(doc, { profile, job, learned, report });
+  await runVerifierAgent(doc, { profile, job, learned, report });
 
   let observer = null;
   let observerTimer = null;

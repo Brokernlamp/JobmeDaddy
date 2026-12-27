@@ -14,6 +14,7 @@ import {
   parseAutofillAnswer,
   parseAutofillBatchAnswer,
 } from '../core/autofill-ai.js';
+import { buildAgentPlanPrompt, parseAgentPlan } from '../core/agent-loop.js';
 import { buildScreenAutofillPrompt, parseScreenAutofillPlan } from '../core/screen-autofill.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
@@ -124,6 +125,14 @@ async function callAi(config, prompt, timeoutMs = 6500, maxOutputTokens = 512, i
     return callOpenRouter(config.apiKey, prompt, Math.max(timeoutMs, 10000), maxOutputTokens, image);
   }
   return callGemini(config.apiKey, prompt, timeoutMs, maxOutputTokens, image);
+}
+
+export async function planAgentActions({ observation, profile, job, learned = [] }) {
+  const config = await getActiveAiConfig();
+  if (!config.apiKey) return { actions: [], usedAi: false };
+  const prompt = buildAgentPlanPrompt({ observation, profile, job, learned });
+  const text = await callAi(config, prompt, 10000, 1024);
+  return { actions: parseAgentPlan(text, { learned }), usedAi: true };
 }
 
 export async function planScreenAutofillStep({ profile, job, step, history, screenshot }) {

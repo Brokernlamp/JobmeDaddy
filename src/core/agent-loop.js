@@ -36,7 +36,7 @@ export function serializeAgentObservation({ elements = [], pageTitle = '', url =
   };
 }
 
-export function buildAgentPlanPrompt({ observation, profile = {}, job = {} }) {
+export function buildAgentPlanPrompt({ observation, profile = {}, job = {}, learned = [] }) {
   const elementLines = (observation?.elements || []).map((el) => {
     const parts = [
       `[${el.id}]`,
@@ -54,38 +54,58 @@ export function buildAgentPlanPrompt({ observation, profile = {}, job = {} }) {
 
   const summary = String(profile?.summary || '').slice(0, 500);
   const skills = Array.isArray(profile?.skills) ? profile.skills.slice(0, 20).join(', ') : '';
+  const memoryEntries = (Array.isArray(learned) ? learned : [])
+    .filter((entry) => entry && entry.label && entry.value)
+    .slice(0, 30);
+  const memoryLines = memoryEntries.length
+    ? `Memory:\n${memoryEntries.map((e, i) => `M${i}: "${String(e.label).slice(0, 120)}" => "${String(e.value).slice(0, 160)}"`).join('\n')}`
+    : '';
 
   return [
     'You are an in-page job application agent. Observe the indexed controls and plan the next safe actions.',
-    'Return ONLY valid JSON: {"actions":[{"action":"fill|select|click|scroll|done","targetId":"el-1","value":"...","confidence":"high|medium|low"}]}',
+    'Return ONLY valid JSON: {"actions":[{"action":"fill|select|click|scroll|done","targetId":"el-1","memoryId":"M0","value":"...","confidence":"high|medium|low"}]}',
     'Rules:',
     '- Never overwrite state=FILLED controls.',
     '- Never click Submit, Apply, Send, Finish, or Delete.',
-    '- Never answer demographic, disability, veteran, criminal, salary, sponsorship, visa, or DOB questions.',
+    '- Never answer demographic, disability, veteran, criminal, salary, sponsorship, visa, or DOB questions unless a matching Memory entry exists.',
+    '- First check Memory: if a Memory entry (M0, M1, ...) semantically answers a field, set "memoryId":"M0" and omit "value".',
+    '- For select/dropdowns, pick an exact option from options=[...]. For multi-select skills, join multiple options with ", ".',
     '- Never invent candidate facts; if unsure, omit the action or set confidence="low".',
     `Job: ${String(job?.title || 'Unknown').slice(0, 120)} at ${String(job?.company || 'Unknown').slice(0, 120)}`,
     summary && `Candidate summary: ${summary}`,
     skills && `Candidate skills: ${skills}`,
+    memoryLines,
     `Page step ${observation?.step || 1}: ${observation?.pageTitle || ''}`,
     `Elements:\n${elementLines || '(none)'}`,
   ].filter(Boolean).join('\n');
 }
 
-export function parseAgentPlan(rawText) {
+export function parseAgentPlan(rawText, { learned = [] } = {}) {
   const text = String(rawText || '').trim();
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) return [];
+  const memoryEntries = (Array.isArray(learned) ? learned : []).filter((e) => e && e.label && e.value);
   try {
     const parsed = JSON.parse(match[0]);
     if (!Array.isArray(parsed.actions)) return [];
     return parsed.actions
       .filter((item) => item && VALID_ACTIONS.has(String(item.action || '').toLowerCase()))
-      .map((item) => ({
-        action: String(item.action).toLowerCase(),
-        targetId: String(item.targetId || '').trim(),
-        value: item.value !== undefined && item.value !== null ? String(item.value).trim() : '',
-        confidence: normalizeConfidence(item.confidence),
-      }));
+      .map((item) => {
+        let value = item.value !== undefined && item.value !== null ? String(item.value).trim() : '';
+        if (typeof item.memoryId === 'string') {
+          const idxMatch = item.memoryId.trim().match(/^M(\d+)$/i);
+          const idx = idxMatch ? Number(idxMatch[1]) : -1;
+          if (idx >= 0 && idx < memoryEntries.length) {
+            value = String(memoryEntries[idx].value || '').trim();
+          }
+        }
+        return {
+          action: String(item.action).toLowerCase(),
+          targetId: String(item.targetId || '').trim(),
+          value,
+          confidence: normalizeConfidence(item.confidence),
+        };
+      });
   } catch {
     return [];
   }
