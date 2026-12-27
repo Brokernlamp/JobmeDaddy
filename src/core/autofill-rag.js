@@ -1,4 +1,5 @@
 import { buildKnowledgeBase, currentRole, highestEducation, skillExperience } from './knowledge.js';
+import { knowledgeToChunks } from './resume-knowledge.js';
 
 function cleanText(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
@@ -43,6 +44,9 @@ function structuredFacts(profile) {
 export function buildAutofillCorpus({ profile, job, field, learned = [] }) {
   const chunks = [];
   const contact = profile?.contact || {};
+
+  // LLM-extracted resume knowledge (status-tagged) is indexed first when present; the regex fields below remain as fallback.
+  for (const chunk of knowledgeToChunks(profile?.knowledge)) chunks.push(chunk);
 
   for (const [key, label] of [
     ['fullName', 'Full name'],

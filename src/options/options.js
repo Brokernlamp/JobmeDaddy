@@ -18,6 +18,7 @@ const CONTACT_FIELDS = [
 ];
 
 let pendingFile = null; // a newly chosen file, not saved yet
+let pendingKnowledge; // LLM knowledge record for a newly parsed resume; undefined means no new parse
 let currentProfile = null;
 const READ_LABEL = 'Read resume';
 const SAVE_LABEL = 'Save';
@@ -173,9 +174,13 @@ async function onParse() {
       throw new Error('No readable text found. If this is a scanned PDF, export it as a text PDF or DOCX.');
     }
     pendingFile = file;
+    pendingKnowledge = undefined;
     renderEditor(parseResumeText(text));
     $('upload-status').textContent = `Read ${file.name}. Check the fields below, then press Save.`;
     $('save-status').textContent = 'Not saved yet. Press Save when the fields look right.';
+    chrome.runtime.sendMessage({ type: 'EXTRACT_RESUME_KNOWLEDGE', text })
+      .then((reply) => { pendingKnowledge = reply?.knowledge || null; })
+      .catch(() => { pendingKnowledge = null; });
   } catch (error) {
     $('upload-status').textContent = '';
     showError(`Could not read this resume: ${error.message}`);
@@ -191,7 +196,10 @@ async function onSave(event) {
   setBusy(save, true, 'Saving...');
   $('save-status').textContent = '';
   try {
-    await saveProfile(readForm());
+    const profile = readForm();
+    if (pendingKnowledge !== undefined) profile.knowledge = pendingKnowledge;
+    await saveProfile(profile);
+    pendingKnowledge = undefined;
     if (pendingFile) {
       const ext = pendingFile.name.toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
       await saveResumeFile({

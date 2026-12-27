@@ -16,6 +16,7 @@ import {
   planAgentActions,
   planScreenAutofillStep,
   resolveAutofillField,
+  extractResumeKnowledge,
   resolveAutofillFields,
 } from './gemini-client.js';
 import { getAutofillAiCache } from '../shared/storage.js';
@@ -155,6 +156,10 @@ async function handle(message, sender) {
       job: message.job,
       learned: message.learned,
     });
+  }
+
+  if (message.type === 'EXTRACT_RESUME_KNOWLEDGE') {
+    return { knowledge: await extractResumeKnowledge(message.text) };
   }
 
   if (message.type === 'AI_AUTOFILL_FIELDS') {

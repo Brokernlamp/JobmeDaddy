@@ -16,6 +16,8 @@ import {
 } from '../core/autofill-ai.js';
 import { buildAgentPlanPrompt, parseAgentPlan } from '../core/agent-loop.js';
 import { buildScreenAutofillPrompt, parseScreenAutofillPlan } from '../core/screen-autofill.js';
+import { buildResumeLearningMessages } from '../core/resume-learning-prompt.js';
+import { parseKnowledgeJson } from '../core/resume-knowledge.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
@@ -180,6 +182,22 @@ export async function resolveAutofillField({ profile, job, field, learned = [] }
     return { answer: parseAutofillAnswer(raw), usedAi: true };
   } catch (error) {
     return { answer: '', usedAi: false, error: formatGeminiError(error) };
+  }
+}
+
+/**
+ * Turns resume text into the structured knowledge record. Returns null when no key is set or the output is not valid JSON,
+ * so the caller keeps the regex profile.
+ */
+export async function extractResumeKnowledge(resumeText) {
+  const config = await getActiveAiConfig();
+  if (!config.apiKey) return null;
+  const { system, user } = buildResumeLearningMessages(resumeText);
+  try {
+    const raw = await callAi(config, `${system}\n\n${user}`, 25000, 3000);
+    return parseKnowledgeJson(raw);
+  } catch {
+    return null;
   }
 }
 
