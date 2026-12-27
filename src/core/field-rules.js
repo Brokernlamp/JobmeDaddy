@@ -52,6 +52,13 @@ export const PROFILE_RULES = [
 /** Profile keys that describe one history entry. A second field with the same key is not filled from the same entry. */
 export const REPEATABLE_KEYS = new Set(['company', 'title', 'school', 'degree', 'field', 'graduationYear']);
 
+/** How many saved entries a repeated key can use. Work keys read experience, education keys read education. */
+export function repeatableEntryCount(profile, key) {
+  const safeProfile = profile && typeof profile === 'object' ? profile : {};
+  const list = ['company', 'title'].includes(key) ? safeProfile.experience : safeProfile.education;
+  return Array.isArray(list) ? list.length : 0;
+}
+
 /** Lowercases, drops "*", ":" and brackets, and turns "_" and "-" into spaces, so "first_name" reads as "first name". */
 export function normalizeLabel(text) {
   return String(text || '')

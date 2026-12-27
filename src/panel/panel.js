@@ -4,7 +4,7 @@ import { addSkills, splitSkillGaps } from '../core/skill-gap.js';
 import { bandHistory, selectionRate } from '../core/selection.js';
 import { buildCustomLinkedInQuery, buildLinkedInContentSearchUrl } from '../core/gemini.js';
 import { AUTOFILL_PROGRESS_SOURCE, mergeScreenPass } from '../core/autofill-report.js';
-import { focusLabel, focusLabelInFrames } from '../content/field-highlight.js';
+import { focusLabelInFrames, jumpToLabel } from '../content/field-highlight.js';
 import { buildGmailComposeUrl, buildOutreachDraft, buildWhatsAppUrl, hasSentOutreachForRole } from '../core/outreach.js';
 import { isNaukriHost, NAUKRI_EXPERIENCE_YEARS, naukriExperienceFromUrl, naukriJobAgeFromUrl, naukriUrlWithExperience, naukriUrlWithJobAge } from '../core/naukri.js';
 import { getActiveAiConfig, getListingFilter, getProfile, getResumeFile, saveListingFilter, saveProfile } from '../shared/storage.js';
@@ -69,9 +69,10 @@ export function createPanel() {
     $('status').hidden = !message;
   }
 
-  // Clicking a needs-review row scrolls to that field in the page and focuses it. Fields inside iframes are reached by message.
-  function focusField(label) {
-    if (!focusLabel(label)) focusLabelInFrames(label);
+  // Clicking a needs-review row goes back to its wizard page if needed, then focuses the field. Fields inside iframes are reached by message.
+  async function focusField(label, page = 1) {
+    const found = await jumpToLabel(label, page);
+    if (!found) focusLabelInFrames(label);
   }
 
   function renderApplicationTodo(todo = [], busy = false) {

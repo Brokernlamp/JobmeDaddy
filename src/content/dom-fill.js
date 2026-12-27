@@ -1,4 +1,4 @@
-import { classifyField, profileValue, REPEATABLE_KEYS } from '../core/field-rules.js';
+import { classifyField, profileValue, REPEATABLE_KEYS, repeatableEntryCount } from '../core/field-rules.js';
 import { classifyAddSectionButton } from '../core/repeatable-sections.js';
 import { runAgenticLoop, runVerifierAgent } from './agent-runner.js';
 import { draftWhyUs } from '../core/draft.js';
@@ -7,7 +7,7 @@ import { findLearnedValue } from '../core/learned.js';
 import { isPlaceholderOption, matchOption } from '../core/options.js';
 import { formatIsoDate, parseAnyDate } from '../core/form-date.js';
 import { jmdLog } from './debug-log.js';
-import { clearFieldHighlights, highlightLabel, rememberControl } from './field-highlight.js';
+import { clearFieldHighlights, highlightLabel, rememberControl, setWizardPage } from './field-highlight.js';
 import { fillBeat } from './fill-pacer.js';
 import { chatScope, describeField, fieldLabel, groupQuestion, hasValue, isChatField, isCombobox, isRequired, isUsable } from './field-dom.js';
 import { fieldFingerprint, isLearnable, markFilled } from './learn.js';
@@ -671,6 +671,9 @@ async function expandRepeatableSections(doc, profile = {}) {
 const OPTIONS_FIELD_HINTS = {
   dateOfBirth: 'Add your date of birth in Options to fill this',
   state: 'Add your state or region in Options to fill this',
+  website: 'Add your website in Options to fill this',
+  linkedin: 'Add your LinkedIn URL in Options to fill this',
+  github: 'Add your GitHub URL in Options to fill this',
 };
 
 /** Sends the checklist to the top page so the panel can update each row as its field is filled. Only labels and statuses are sent, never values. */
@@ -688,6 +691,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
   initializeTodo(report, scanAutofillTodo(doc));
   jmdLog('AUTOFILL_START', `${doc.location?.href || 'frame'} checklist=${report.todo.length} items`);
   clearFieldHighlights();
+  setWizardPage(1);
   onTodoChange((todo, changed) => {
     if (changed) {
       jmdLog('ELEMENT_STATUS', `"${changed.label}" -> ${changed.status}${changed.reason ? ` (${changed.reason})` : ''}`);
@@ -805,6 +809,12 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const repeated = REPEATABLE_KEYS.has(key);
     const repeatIndex = repeated ? (repeatIndices.get(key) || 0) : 0;
     if (repeated) repeatIndices.set(key, repeatIndex + 1);
+    if (repeated && repeatIndex >= repeatableEntryCount(profile, key)) {
+      // The profile has no entry for this block. Asking the AI here produced invented companies and descriptions.
+      jmdLog('PROFILE_KEY', `${controlName(el, label)} key=${key} entry=${repeatIndex} has no saved entry`);
+      addNeedsReview(report, label, 'No saved entry for this repeated section. Add it in Options or fill it yourself');
+      return;
+    }
     const value = profileValue(profile, key, repeatIndex);
     jmdLog('PROFILE_KEY', `${controlName(el, label)} key=${key}${repeated ? ` entry=${repeatIndex}` : ''} value="${String(value).slice(0, 60)}"`);
     if (!value && OPTIONS_FIELD_HINTS[key]) {
@@ -874,11 +884,12 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
       const text = String(node.innerText || node.textContent || '').trim();
       return /^(add|add another|add (another )?(experience|employment|work|education|school))/i.test(text);
     });
+    // Only labelled buttons count. A bare "Add another" sits under both sections, so clicking it could add the wrong one.
     const button = addButtons.find((node) => {
-      const text = String(node.innerText || node.textContent || '').trim();
-      if (missingExperience && /\b(experience|employment|work)\b/i.test(text)) return true;
-      if (missingEducation && /\b(education|school|university|degree)\b/i.test(text)) return true;
-      return /\b(add another)\b/i.test(text);
+      const kind = classifyAddSectionButton(node.innerText || node.textContent || '');
+      if (kind === 'experience') return missingExperience;
+      if (kind === 'education') return missingEducation;
+      return false;
     });
     if (!button) break;
     jmdLog('ADD_SECTION', `clicked "${String(button.innerText || button.textContent || '').trim().slice(0, 40)}"`);
@@ -913,6 +924,7 @@ export async function autofillDocument(doc, { profile, resumeFile, job, learned 
     const newEntries = entries.filter((entry) => !processed.has(entry.el));
     if (!newEntries.length) break;
     currentPage += 1;
+    setWizardPage(currentPage);
     initializeTodo(report, [
       ...report.todo,
       ...entries.map((entry) => ({

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyField, profileValue } from '../src/core/field-rules.js';
+import { classifyField, profileValue, repeatableEntryCount } from '../src/core/field-rules.js';
 
 test('never fills sensitive questions even when they look like profile fields', () => {
   const salary = classifyField({ label: 'Desired salary', type: 'text', tag: 'input' });
@@ -106,4 +106,12 @@ test('fills date of birth from the profile, but still never fills SSN', () => {
   assert.deepEqual(classifyField({ label: 'Date of birth', type: 'text', tag: 'input' }), { kind: 'profile', key: 'dateOfBirth' });
   assert.equal(profileValue({ contact: { dateOfBirth: '1995-03-15' } }, 'dateOfBirth'), '1995-03-15');
   assert.deepEqual(classifyField({ label: 'Social security number', type: 'text', tag: 'input' }), { kind: 'skip', reason: 'personal identifier' });
+});
+
+test('limits repeated work and education blocks to the saved entries', () => {
+  const profile = { experience: [{ company: 'Acme' }], education: [{ school: 'MIT' }, { school: 'Pune' }] };
+  assert.equal(repeatableEntryCount(profile, 'company'), 1);
+  assert.equal(repeatableEntryCount(profile, 'title'), 1);
+  assert.equal(repeatableEntryCount(profile, 'school'), 2);
+  assert.equal(repeatableEntryCount({}, 'company'), 0);
 });

@@ -189,11 +189,11 @@ export function renderAutofillTodo(items = [], busy = false, onFocus = null) {
       text.append(el('small', 'Click to open this field and fill it yourself', 'todo-jump-hint'));
       row.setAttribute('role', 'button');
       row.setAttribute('tabindex', '0');
-      row.addEventListener('click', () => onFocus(item.label));
+      row.addEventListener('click', () => onFocus(item.label, item.page));
       row.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          onFocus(item.label);
+          onFocus(item.label, item.page);
         }
       });
     }

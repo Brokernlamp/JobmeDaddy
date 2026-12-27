@@ -1,6 +1,9 @@
 // Lights up only the field being filled right now (a pulsing blue glow) and any field that needs the user (an orange glow).
 // The glow is removed as soon as a field completes, so finished fields are not highlighted.
 // Styles are set inline so the highlight also shows inside shadow DOM fields.
+import { jmdLog } from './debug-log.js';
+import { scanApplicationControls } from './form-scanner.js';
+
 const STYLES = {
   active: { outline: '3px solid #2563eb', boxShadow: '0 0 0 6px rgba(37, 99, 235, 0.3)' },
   review: { outline: '3px solid #f97316', boxShadow: '0 0 0 5px rgba(249, 115, 22, 0.4)' },
@@ -60,6 +63,48 @@ function unpaint(el) {
 }
 
 const FOCUS_SOURCE = 'jmd-focus-field';
+
+/** The wizard page the last autofill run reached. Review rows from earlier pages can navigate back to it. */
+let wizardPage = 1;
+export function setWizardPage(page) {
+  wizardPage = Math.max(1, Number(page) || 1);
+}
+
+const BACK_BUTTON_RE = /^(back|previous|go back)\b/i;
+
+function findBackButton() {
+  const candidates = [...document.querySelectorAll('button, a, [role="button"], input[type="button"]')];
+  return candidates.find((el) => {
+    if (el.closest?.('jobmedaddy-panel') || el.disabled || el.getAttribute?.('aria-disabled') === 'true') return false;
+    if (!el.getClientRects?.().length) return false;
+    const text = el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label') || '';
+    return BACK_BUTTON_RE.test(String(text).replace(/\s+/g, ' ').trim());
+  }) || null;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Focuses a checklist label. When it lives on an earlier wizard page, clicks Back until that page is shown, then focuses it. */
+export async function jumpToLabel(label, page = 1) {
+  const target = Number(page) || 1;
+  while (wizardPage > target) {
+    const back = findBackButton();
+    if (!back) break;
+    back.click();
+    wizardPage -= 1;
+    jmdLog('JUMP_BACK', `"${label}" is on page ${target}, went back to page ${wizardPage}`);
+    await wait(900);
+  }
+  const entry = scanApplicationControls(document).find((item) => (item.field.label || item.field.name || item.field.tag) === label);
+  if (entry) {
+    rememberControl(label, entry.el);
+    entry.el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    entry.el.focus?.({ preventScroll: true });
+    return true;
+  }
+  return focusLabel(label);
+}
+
 
 /** Scrolls to and focuses the control for a checklist label. Returns false when this frame does not have it. */
 export function focusLabel(label) {
